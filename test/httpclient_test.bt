@@ -37,9 +37,9 @@ TestCase subclass: HTTPClientTest
 
   testNewRaisesInstantiationError =>
     // HTTPClient.new raises instantiation_error (must use spawn/spawnWith:).
-    // @expect all: intentionally calling new on an Actor to verify it raises the error.
-    @expect all
-    self should: [HTTPClient new] raise: #instantiation_error
+    // A literal `HTTPClient new` is a compile error that `@expect` cannot
+    // suppress, so reach the runtime guard through a dynamic send.
+    self should: [HTTPClient perform: #new] raise: #instantiation_error
 
   testPrintStringInstance =>
     // Actor instance printString returns "Actor(HTTPClient, 0.123.0)".
