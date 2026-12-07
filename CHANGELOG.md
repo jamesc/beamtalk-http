@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.8
+
+Patch release. `test/httpclient_test.bt` reaches `HTTPClient`'s `new` guard
+through a dynamic send, so the suite builds and tests on the current
+Beamtalk compiler, which rejects `new` on an Actor subclass at compile
+time (BT-5812, BT-5874). No library behaviour change.
+
 ## Unreleased
 
 ### HTTPRequest bodyBytes: the raw body, no UTF-8 check (BT-4500)
