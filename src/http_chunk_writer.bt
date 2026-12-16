@@ -40,7 +40,7 @@ typed Value subclass: HttpChunkWriter
   /// gone (`#not_supported` without an exchange; a String message for
   /// generic engine errors). Before `startChunked:headers:` this raises
   /// `NotChunked`.
-  sendChunk: data :: Object -> Result(Nil, Symbol | String) =>
+  sendChunk: data :: Object -> Result(Nil, Object) =>
     ex := self.exchange
     ex isNil ifTrue: [^Result error: #not_supported]
     ex chunk: data
@@ -48,7 +48,7 @@ typed Value subclass: HttpChunkWriter
   /// End the response (the closing chunk). Answers `Result ok: nil`, or
   /// `Result error: #closed` when the client has gone (`#not_supported`
   /// without an exchange; a String message for generic engine errors).
-  finish -> Result(Nil, Symbol | String) =>
+  finish -> Result(Nil, Object) =>
     ex := self.exchange
     ex isNil ifTrue: [^Result error: #not_supported]
     ex chunk: ""
