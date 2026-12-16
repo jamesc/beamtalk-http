@@ -575,6 +575,7 @@ TestCase subclass: HttpExchangeAdapterTest
     valid := HttpExchangeAdapter requestHeaders: #({"x", Binary fromBytes: #(104, 105)})
     self assert: valid equals: #(#("x", "hi"))
     self assert: (HttpExchangeAdapter requestHeaders: #({"x", Binary fromBytes: #(255, 254)})) isNil
+    @expect type
     self assert: (HttpExchangeAdapter requestHeaders: #({"x", 7})) isNil
 
   testClientDisconnectKeepsServing =>
