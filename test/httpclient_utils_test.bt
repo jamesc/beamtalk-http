@@ -47,10 +47,18 @@ TestCase subclass: HTTPClientUtilsTest
 
   testUrlPartsIsTyped =>
     u := self assertOk: (HTTPClient urlParts: "http://localhost:8080/api?q=1")
-    self assert: u scheme equals: "http"
-    self assert: u host equals: "localhost"
-    self assert: u port equals: 8080
-    self assert: u path equals: "/api?q=1"
+    self
+      assert: u scheme
+      equals: "http"
+    self
+      assert: u host
+      equals: "localhost"
+    self
+      assert: u port
+      equals: 8080
+    self
+      assert: u path
+      equals: "/api?q=1"
     self
       assert: u asDictionary
       equals: (self assertOk: (HTTPClient parseUrl: "http://localhost:8080/api?q=1"))
@@ -95,19 +103,24 @@ TestCase subclass: HTTPClientUtilsTest
     self assert: (info at: #path) equals: "/search?"
 
   // ===== normaliseMethod: =====
-  testNormaliseLowercaseSymbol => self assert: (HTTPClient normaliseMethod: #get) equals: "GET"
+  testNormaliseLowercaseSymbol =>
+    self assert: (HTTPClient normaliseMethod: #get) equals: "GET"
 
-  testNormaliseUppercaseString => self assert: (HTTPClient normaliseMethod: "POST") equals: "POST"
+  testNormaliseUppercaseString =>
+    self assert: (HTTPClient normaliseMethod: "POST") equals: "POST"
 
-  testNormaliseLowercaseString => self assert: (HTTPClient normaliseMethod: "patch") equals: "PATCH"
+  testNormaliseLowercaseString =>
+    self assert: (HTTPClient normaliseMethod: "patch") equals: "PATCH"
 
-  testNormaliseUppercaseSymbol => self assert: (HTTPClient normaliseMethod: #PUT) equals: "PUT"
+  testNormaliseUppercaseSymbol =>
+    self assert: (HTTPClient normaliseMethod: #PUT) equals: "PUT"
 
   testNormaliseInvalidRaisesTypeError =>
     self should: [HTTPClient normaliseMethod: 42] raise: #type_error
 
   // ===== Option validators =====
-  testCheckOptionsAcceptsDictionary => self assert: (HTTPClient checkOptions: #{}) isNil
+  testCheckOptionsAcceptsDictionary =>
+    self assert: (HTTPClient checkOptions: #{}) isNil
 
   testCheckOptionsRejectsNonDictionary =>
     self should: [HTTPClient checkOptions: #()] raise: #type_error
@@ -116,19 +129,26 @@ TestCase subclass: HTTPClientUtilsTest
   testCheckOptionsRejectsUnknownKeys =>
     self should: [HTTPClient checkOptions: #{#timeotu => 5}] raise: #type_error
 
-  testCheckUrlAcceptsString => self assert: (HTTPClient checkUrl: "http://x/") equals: "http://x/"
+  testCheckUrlAcceptsString =>
+    self assert: (HTTPClient checkUrl: "http://x/") equals: "http://x/"
 
-  testCheckUrlRejectsNonString => self should: [HTTPClient checkUrl: 42] raise: #type_error
+  testCheckUrlRejectsNonString =>
+    self should: [HTTPClient checkUrl: 42] raise: #type_error
 
-  testCheckHeadersAcceptsList => self assert: (HTTPClient checkHeaders: #()) equals: #()
+  testCheckHeadersAcceptsList =>
+    self assert: (HTTPClient checkHeaders: #()) equals: #()
 
-  testCheckHeadersRejectsNonList => self should: [HTTPClient checkHeaders: "x"] raise: #type_error
+  testCheckHeadersRejectsNonList =>
+    self should: [HTTPClient checkHeaders: "x"] raise: #type_error
 
-  testCheckBodyAcceptsString => self assert: (HTTPClient checkBody: "hi") equals: "hi"
+  testCheckBodyAcceptsString =>
+    self assert: (HTTPClient checkBody: "hi") equals: "hi"
 
-  testCheckBodyRejectsNonString => self should: [HTTPClient checkBody: 42] raise: #type_error
+  testCheckBodyRejectsNonString =>
+    self should: [HTTPClient checkBody: 42] raise: #type_error
 
-  testCheckTimeoutAcceptsZero => self assert: (HTTPClient checkTimeout: 0) equals: 0
+  testCheckTimeoutAcceptsZero =>
+    self assert: (HTTPClient checkTimeout: 0) equals: 0
 
   // ===== remaining:from: — shared deadline =====
   testRemainingFreshStartKeepsBudget =>
@@ -139,7 +159,8 @@ TestCase subclass: HTTPClientUtilsTest
     start := HTTPClient nowMs - 5000
     self assert: (HTTPClient remaining: 1000 from: start) equals: 0
 
-  testCheckTimeoutRejectsNegative => self should: [HTTPClient checkTimeout: -1] raise: #type_error
+  testCheckTimeoutRejectsNegative =>
+    self should: [HTTPClient checkTimeout: -1] raise: #type_error
 
   testCheckTimeoutRejectsNonInteger =>
     self should: [HTTPClient checkTimeout: "fast"] raise: #type_error
@@ -192,10 +213,9 @@ TestCase subclass: HTTPClientUtilsTest
 
   testTlsOptionsSendSniForHostname =>
     opts := HTTPClient tlsOptionsFor: "example.com"
-    self
-      assert: (opts anySatisfy: [:each |
-        each =:= {#server_name_indication, "example.com" asCharlist}
-      ])
+    self assert: (opts
+      anySatisfy: [:each | each =:= {#server_name_indication, "example.com" asCharlist}]
+    )
 
   testTlsOptionsOmitSniForIpLiteral =>
     opts := HTTPClient tlsOptionsFor: "127.0.0.1"
@@ -227,17 +247,11 @@ TestCase subclass: HTTPClientUtilsTest
     // via a non-compliant server. (`verify_peer` is baked into
     // `tlsOptionsFor:`, so no local fixture-cert server can stand in
     // for a real fallback handshake.)
-    lsock := self
-      assertOk: (MintHTTP1
-        bare: ((Erlang gen_tcp)
-          listen: 0
-          with: #(
-            #binary,
-            {#packet, #raw},
-            {#active, false},
-            {#reuseaddr, true},
-            {#ip, {127, 0, 0, 1}}
-          )))
+    lsock := self assertOk: (MintHTTP1 bare: ((Erlang gen_tcp)
+      listen: 0
+      with: #(#binary, {#packet, #raw}, {#active, false}, {#reuseaddr, true}, {#ip, {127, 0, 0, 1}})
+    )
+    )
     {_addr, port} := self assertOk: (MintHTTP1 bare: ((Erlang inet) sockname: lsock))
     (Erlang gen_tcp) close: lsock
     result := HTTPClient connectTls: "127.0.0.1" port: port timeout: 2000
@@ -267,7 +281,8 @@ TestCase subclass: HTTPClientUtilsTest
     crlf := self assertOk: (Binary fromBytes: #(13, 10)) asString
     self should: [HTTPClient normaliseMethod: "GET" ++ crlf ++ "X-Evil: 1"] raise: #type_error
 
-  testHeaderHostBracketsIpv6 => self assert: (HTTPClient headerHost: "::1") equals: "[::1]"
+  testHeaderHostBracketsIpv6 =>
+    self assert: (HTTPClient headerHost: "::1") equals: "[::1]"
 
   testHeaderHostLeavesNamesAlone =>
     self assert: (HTTPClient headerHost: "example.com") equals: "example.com"

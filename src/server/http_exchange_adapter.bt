@@ -91,9 +91,9 @@ typed Object subclass: HttpExchangeAdapter
   /// file or a plain body. `drain` reads an unread request body first,
   /// so over-large and malformed bodies keep their 413 and 400.
   class send: resp :: HTTPResponse
-    on: ex :: Exchange
-    request: req :: HTTPRequest
-    drain: drain :: Boolean -> Object =>
+      on: ex :: Exchange
+      request: req :: HTTPRequest
+      drain: drain :: Boolean -> Object =>
     resp websocketHandler notNil ifTrue: [^self runUpgrade: ex response: resp request: req]
     stream := resp stream
     stream notNil ifTrue: [^self runStream: ex block: stream]
@@ -158,8 +158,8 @@ typed Object subclass: HttpExchangeAdapter
   /// - `req` (HTTPRequest) — the upgrade request, passed to the
   ///   handler's `onOpen:request:`.
   class runUpgrade: ex :: Exchange
-    response: resp :: HTTPResponse
-    request: req :: HTTPRequest -> Object =>
+      response: resp :: HTTPResponse
+      request: req :: HTTPRequest -> Object =>
     ex
       upgradeToWebSocket: (HttpWebSocketAdapter handler: resp websocketHandler request: req)
       options: #{}
@@ -186,22 +186,20 @@ typed Object subclass: HttpExchangeAdapter
   class dispatchRouter: router :: HTTPRouter request: req :: HTTPRequest -> Object =>
     matched := router match: req method path: req path
     matched =:= #method_not_allowed ifTrue: [
-      ^HTTPResponse
-        new: #{
-          #status => 405,
-          #headers => #(#("content-type", "text/plain")),
-          #body => "Method Not Allowed"
-        }
+      ^HTTPResponse new: #{
+        #status => 405,
+        #headers => #(#("content-type", "text/plain")),
+        #body => "Method Not Allowed"
+      }
     ]
     matched =:= #not_found ifTrue: [
       nf := router notFoundHandler
       nf isNil ifTrue: [
-        ^HTTPResponse
-          new: #{
-            #status => 404,
-            #headers => #(#("content-type", "text/plain")),
-            #body => "Not Found"
-          }
+        ^HTTPResponse new: #{
+          #status => 404,
+          #headers => #(#("content-type", "text/plain")),
+          #body => "Not Found"
+        }
       ]
       ^nf value: req
     ]
@@ -269,9 +267,8 @@ typed Object subclass: HttpExchangeAdapter
         self send413: ex
         ^nil
       ]
-      read error =:= #closed ifTrue: [
-        TransportError signal: "client closed connection during body read"
-      ]
+      read error =:= #closed
+        ifTrue: [TransportError signal: "client closed connection during body read"]
       Error signal: ("Request body read failed: " ++ read error printString)
     ]
     read value
@@ -311,7 +308,8 @@ typed Object subclass: HttpExchangeAdapter
     (addr size =:= 8) ifTrue: [^{addr, true}]
     self badBind
 
-  class badBind -> Never => Error signal: "Bind must be an IP address (e.g. 127.0.0.1 or ::1)"
+  class badBind -> Never =>
+    Error signal: "Bind must be an IP address (e.g. 127.0.0.1 or ::1)"
 
   class send400: ex :: Exchange reason: why :: String -> Object =>
     ex sendResp: 400 headers: #({"content-type", "text/plain"}) body: ("Bad Request: " ++ why)

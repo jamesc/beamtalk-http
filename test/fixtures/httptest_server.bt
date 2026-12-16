@@ -21,7 +21,8 @@
 Object subclass: HTTPTestServer
 
   /// Start the fixture server on an ephemeral port; `stop` it after.
-  class start -> HTTPServer => HTTPServer start: 0 handler: [:req | HTTPTestServer handle: req]
+  class start -> HTTPServer =>
+    HTTPServer start: 0 handler: [:req | HTTPTestServer handle: req]
 
   /// Answer one request to the endpoint its path names.
   class handle: req :: HTTPRequest -> HTTPResponse =>
@@ -58,9 +59,8 @@ Object subclass: HTTPTestServer
       ]
 
   class json: value :: Dictionary(String, Object) -> HTTPResponse =>
-    HTTPResponse
-      new: #{
-        #status => 200,
-        #headers => #(#("content-type", "application/json")),
-        #body => Json generate: value
-      }
+    HTTPResponse new: #{
+      #status => 200,
+      #headers => #(#("content-type", "application/json")),
+      #body => Json generate: value
+    }

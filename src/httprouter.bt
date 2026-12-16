@@ -113,14 +113,13 @@ sealed typed Value subclass: HTTPRouter
   /// and block handler, for a wildcard that is not the last segment, and
   /// for a parameter name used twice in one pattern.
   class compileRoutes: routeArray :: List(HTTPRoute)
-    notFoundHandler: notFoundHandler :: Block(HTTPRequest, HTTPResponse) | Nil -> HTTPRouter =>
+      notFoundHandler: notFoundHandler :: Block(HTTPRequest, HTTPResponse) | Nil -> HTTPRouter =>
     compiled := routeArray collect: [:route | self compileRoute: route]
-    self
-      new: #{
-        #compiledRoutes => compiled,
-        #notFoundHandler => notFoundHandler,
-        #routeCount => routeArray size
-      }
+    self new: #{
+      #compiledRoutes => compiled,
+      #notFoundHandler => notFoundHandler,
+      #routeCount => routeArray size
+    }
 
   /// One `HTTPRoute` to its `{method, segments, handler}` tuple.
   class compileRoute: route :: Object -> Tuple =>
@@ -129,9 +128,7 @@ sealed typed Value subclass: HTTPRouter
     path := route path
     handler := route handler
     ((method isKindOf: String) and: [(path isKindOf: String) and: [handler isKindOf: Block]])
-      ifFalse: [
-        self badRoute: "Each route must be [Method, Path, Handler]"
-      ]
+      ifFalse: [self badRoute: "Each route must be [Method, Path, Handler]"]
     segments := (self splitPath: path) collect: [:part | self parseSegment: part]
     self validate: segments pattern: path
     {method, segments, handler}
@@ -153,13 +150,11 @@ sealed typed Value subclass: HTTPRouter
     segments do: [:seg |
       i := i + 1
       {kind, text} := seg
-      (kind =:= #wildcard and: [i < last]) ifTrue: [
-        self badRoute: "Wildcard must be the last segment in pattern: " ++ path
-      ]
+      (kind =:= #wildcard and: [i < last])
+        ifTrue: [self badRoute: "Wildcard must be the last segment in pattern: " ++ path]
       kind =:= #literal ifFalse: [
-        (names includes: text) ifTrue: [
-          self badRoute: "Duplicate parameter names in pattern: " ++ path
-        ]
+        (names includes: text)
+          ifTrue: [self badRoute: "Duplicate parameter names in pattern: " ++ path]
         names := names add: text
       ]
     ]
@@ -176,7 +171,7 @@ sealed typed Value subclass: HTTPRouter
   /// The parameters `pattern` captures from `segs`, or nil when it does
   /// not match.
   class match: pattern :: List(Tuple(Symbol, String))
-    segments: segs :: List(String) -> Dictionary(String, String) | Nil =>
+      segments: segs :: List(String) -> Dictionary(String, String) | Nil =>
     params := #{}
     rest := segs
     pattern do: [:seg |
@@ -219,4 +214,5 @@ sealed typed Value subclass: HTTPRouter
     pathMatched ifTrue: [#method_not_allowed] ifFalse: [#not_found]
 
   /// Human-readable representation: "an HTTPRouter(6 routes)".
-  printString -> String => "an HTTPRouter(" ++ self.routeCount printString ++ " routes)"
+  printString -> String =>
+    "an HTTPRouter(" ++ self.routeCount printString ++ " routes)"

@@ -12,12 +12,11 @@ TestCase subclass: HTTPRouterMatchTest
   /// A route whose handler answers `tag` as its body, so a match can be
   /// told apart by running the handler it picked.
   route: method :: String path: path :: String tag: tag :: String -> HTTPRoute =>
-    HTTPRoute
-      new: #{
-        #method => method,
-        #path => path,
-        #handler => [:req | HTTPResponse new: #{#status => 200, #body => tag}]
-      }
+    HTTPRoute new: #{
+      #method => method,
+      #path => path,
+      #handler => [:req | HTTPResponse new: #{#status => 200, #body => tag}]
+    }
 
   /// The tag of the route `method` and `path` select, or the router's
   /// `#not_found` / `#method_not_allowed` answer.
@@ -41,15 +40,15 @@ TestCase subclass: HTTPRouterMatchTest
     router := HTTPRouter routes: #()
     self assert: router routeCount equals: 0
 
-  testCompileSingleRoute => self assert: (self one: "GET" path: "/hello") routeCount equals: 1
+  testCompileSingleRoute =>
+    self assert: (self one: "GET" path: "/hello") routeCount equals: 1
 
   testCompileMultipleRoutes =>
-    router := HTTPRouter
-      routes: #(
-        self route: "GET" path: "/" tag: "a",
-        self route: "POST" path: "/users" tag: "b",
-        self route: "GET" path: "/users/:id" tag: "c"
-      )
+    router := HTTPRouter routes: #(
+      self route: "GET" path: "/" tag: "a",
+      self route: "POST" path: "/users" tag: "b",
+      self route: "GET" path: "/users/:id" tag: "c"
+    )
     self assert: router routeCount equals: 3
 
   // ===== Exact match =====
@@ -95,11 +94,10 @@ TestCase subclass: HTTPRouterMatchTest
 
   // ===== Method dispatch =====
   testMatchCorrectMethod =>
-    router := HTTPRouter
-      routes: #(
-        self route: "GET" path: "/items" tag: "get",
-        self route: "POST" path: "/items" tag: "post"
-      )
+    router := HTTPRouter routes: #(
+      self route: "GET" path: "/items" tag: "get",
+      self route: "POST" path: "/items" tag: "post"
+    )
     self assert: (self tagOf: router method: "GET" path: "/items") equals: "get"
     self assert: (self tagOf: router method: "POST" path: "/items") equals: "post"
 
@@ -122,19 +120,17 @@ TestCase subclass: HTTPRouterMatchTest
 
   // ===== Route priority =====
   testFirstMatchingRouteWins =>
-    router := HTTPRouter
-      routes: #(
-        self route: "GET" path: "/users/:id" tag: "first",
-        self route: "GET" path: "/users/:name" tag: "second"
-      )
+    router := HTTPRouter routes: #(
+      self route: "GET" path: "/users/:id" tag: "first",
+      self route: "GET" path: "/users/:name" tag: "second"
+    )
     self assert: (self tagOf: router method: "GET" path: "/users/42") equals: "first"
 
   testExactBeforeParamWhenOrdered =>
-    router := HTTPRouter
-      routes: #(
-        self route: "GET" path: "/users/me" tag: "exact",
-        self route: "GET" path: "/users/:id" tag: "param"
-      )
+    router := HTTPRouter routes: #(
+      self route: "GET" path: "/users/me" tag: "exact",
+      self route: "GET" path: "/users/:id" tag: "param"
+    )
     self assert: (self tagOf: router method: "GET" path: "/users/me") equals: "exact"
 
   // ===== Edge cases =====

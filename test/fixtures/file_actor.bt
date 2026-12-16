@@ -6,5 +6,6 @@
 Actor subclass: FileActor
 
   handle: _req :: HTTPRequest -> HTTPResponse =>
-    ((HTTPResponse file: "test/fixtures/stream_file") withStatus: 200)
-      withHeaders: #(#("content-type", "text/plain"))
+    ((HTTPResponse file: "test/fixtures/stream_file") withStatus: 200) withHeaders: #(
+      #("content-type", "text/plain")
+    )

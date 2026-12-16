@@ -52,4 +52,5 @@ typed Actor subclass: HTTPRouteBuilder
   routes -> List(HTTPRoute) => self.routes
 
   /// Return the custom not-found handler (or nil).
-  notFoundHandler -> Block(HTTPRequest, HTTPResponse) | Nil => self.notFoundHandler
+  notFoundHandler -> Block(HTTPRequest, HTTPResponse) | Nil =>
+    self.notFoundHandler

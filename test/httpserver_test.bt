@@ -142,9 +142,8 @@ TestCase subclass: HTTPServerTest
         ]
         query := req queryParams
         queryOk := (query at: "name") =:= "Ada" and: [
-          (query keys allSatisfy: [:k | k isKindOf: String]) and: [
-            query values allSatisfy: [:v | v isKindOf: String]
-          ]
+          (query keys allSatisfy: [:k | k isKindOf: String])
+            and: [query values allSatisfy: [:v | v isKindOf: String]]
         ]
         found := #(
           (req method isKindOf: String),
@@ -165,26 +164,27 @@ TestCase subclass: HTTPServerTest
       start: 0
       handler: [:req |
         body := req body
-        HTTPResponse
-          new: #{#status => 200, #body => (body isKindOf: String) printString ++ ":" ++ body}
+        kind := (body isKindOf: String) printString
+        HTTPResponse new: #{#status => 200, #body => kind ++ ":" ++ body asStringUnchecked}
       ]
     url := "http://127.0.0.1:" ++ self.srv port asString ++ "/echo"
     resp := (HTTPClient post: url body: "test data") unwrap
     self assert: resp body equals: "true:test data"
 
   testRouteParamsAreStrings =>
-    router := HTTPRouter
-      routes: #(
-        HTTPRoute
-          get: "/users/:id"
-          handler: [:req |
-            params := req params
-            allText := params keys allSatisfy: [:k | k isKindOf: String]
-            allText := allText and: [params values allSatisfy: [:v | v isKindOf: String]]
-            HTTPResponse
-              new: #{#status => 200, #body => allText printString ++ ":" ++ (req param: "id")}
-          ]
-      )
+    router := HTTPRouter routes: #(
+      HTTPRoute
+        get: "/users/:id"
+        handler: [:req |
+          params := req params
+          allText := params keys allSatisfy: [:k | k isKindOf: String]
+          allText := allText and: [params values allSatisfy: [:v | v isKindOf: String]]
+          HTTPResponse new: #{
+            #status => 200,
+            #body => allText printString ++ ":" ++ (req param: "id")
+          }
+        ]
+    )
     self.srv := HTTPServer start: 0 handler: router
     url := "http://127.0.0.1:" ++ self.srv port asString ++ "/users/42"
     resp := (HTTPClient get: url) unwrap
@@ -237,14 +237,13 @@ TestCase subclass: HTTPServerTest
 
   // ===== Router =====
   testEncodedPathParamStaysRaw =>
-    router := HTTPRouter
-      routes: #(
-        HTTPRoute
-          get: "/users/:id"
-          handler: [:req |
-            HTTPResponse new: #{#status => 200, #body => "id=" ++ (req params at: "id")}
-          ]
-      )
+    router := HTTPRouter routes: #(
+      HTTPRoute
+        get: "/users/:id"
+        handler: [:req |
+          HTTPResponse new: #{#status => 200, #body => "id=" ++ (req params at: "id")}
+        ]
+    )
     self.srv := HTTPServer start: 0 handler: router
     url := "http://localhost:" ++ self.srv port asString ++ "/users/%34%32"
     resp := (HTTPClient get: url) unwrap
@@ -259,7 +258,8 @@ TestCase subclass: HTTPServerTest
     client := ((Erlang gen_tcp)
       connect: {127, 0, 0, 1}
       with: port
-      with: #(#binary, {#packet, #raw}, {#active, #false})) unwrap
+      with: #(#binary, {#packet, #raw}, {#active, #false})
+    ) unwrap
     first := self rawGet: client path: "/one"
     second := self rawGet: client path: "/two"
     (Erlang gen_tcp) close: client
@@ -276,7 +276,8 @@ TestCase subclass: HTTPServerTest
     client := ((Erlang gen_tcp)
       connect: {127, 0, 0, 1}
       with: port
-      with: #(#binary, {#packet, #raw}, {#active, #false})) unwrap
+      with: #(#binary, {#packet, #raw}, {#active, #false})
+    ) unwrap
     (Erlang gen_tcp)
       send: client
       with: "GET /a HTTP/1.1\r\nhost: x\r\n\r\nGET /b HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n"
@@ -293,9 +294,8 @@ TestCase subclass: HTTPServerTest
   rawGet: client path: path =>
     (Erlang gen_tcp) send: client with: "GET " ++ path ++ " HTTP/1.1\r\nhost: x\r\n\r\n"
     head := ""
-    [(head includesSubstring: "\r\n\r\n") not] whileTrue: [
-      head := head concat: (((Erlang gen_tcp) recv: client with: 1 with: 2000) unwrap)
-    ]
+    [(head includesSubstring: "\r\n\r\n") not]
+      whileTrue: [head := head concat: (((Erlang gen_tcp) recv: client with: 1 with: 2000) unwrap)]
     body := ((Erlang gen_tcp) recv: client with: 2 with: 2000) unwrap
     head concat: body asStringUnchecked
 
@@ -339,8 +339,10 @@ TestCase subclass: HTTPServerTest
   // BT-4172: binary fields still render — `asStringUnchecked` is exact
   // for valid UTF-8 and keeps printString working across the flip.
   testHTTPRequestPrintStringWithBinaryFields =>
-    req := HTTPRequest
-      new: #{#method => Binary fromBytes: #(71, 69, 84), #path => Binary fromBytes: #(47, 120)}
+    req := HTTPRequest new: #{
+      #method => Binary fromBytes: #(71, 69, 84),
+      #path => Binary fromBytes: #(47, 120)
+    }
     self assert: req printString equals: "an HTTPRequest(GET /x)"
 
   testHTTPRequestPrintString =>

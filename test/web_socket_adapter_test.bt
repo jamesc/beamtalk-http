@@ -12,16 +12,15 @@ TestCase subclass: WebSocketAdapterTest
     HttpWebSocketAdapter handler: handlerClass request: self req
 
   req -> HTTPRequest =>
-    HTTPRequest
-      new: #{
-        #method => "GET",
-        #path => "/ws",
-        #headers => #(),
-        #body => "",
-        #queryParams => #{},
-        #params => #{},
-        #exchange => nil
-      }
+    HTTPRequest new: #{
+      #method => "GET",
+      #path => "/ws",
+      #headers => #(),
+      #body => "",
+      #queryParams => #{},
+      #params => #{},
+      #exchange => nil
+    }
 
   /// `WebSocketResult state` is typed Object; the tests poke the live
   /// adapter inside it directly, so hand it back as Dynamic.
@@ -115,12 +114,18 @@ TestCase subclass: WebSocketAdapterTest
 
   testHandleEnforcesOwner =>
     bad := WebSocketHandle for: ((Erlang erlang) whereis: #init)
-    self assert: ([bad sendText: "x"] on: Error do: [:e | e reason]) equals: #not_owner
+    self
+      assert: ([bad sendText: "x"] on: Error do: [:e | e reason])
+      equals: #not_owner
     self
       assert: ([bad sendBinary: (Binary fromBytes: #(1))] on: Error do: [:e | e reason])
       equals: #not_owner
-    self assert: ([bad close] on: Error do: [:e | e reason]) equals: #not_owner
-    self assert: ([bad close: 1000] on: Error do: [:e | e reason]) equals: #not_owner
+    self
+      assert: ([bad close] on: Error do: [:e | e reason])
+      equals: #not_owner
+    self
+      assert: ([bad close: 1000] on: Error do: [:e | e reason])
+      equals: #not_owner
 
   testUpgradeResponseCarriesHandler =>
     resp := HTTPResponse upgradeWebSocket: WsEchoHandler

@@ -12,20 +12,20 @@ Object subclass: WsTestClient
     ((Erlang gen_tcp)
       connect: {127, 0, 0, 1}
       with: port
-      with: #(#binary, {#packet, #raw}, {#active, #false})) unwrap
+      with: #(#binary, {#packet, #raw}, {#active, #false})
+    ) unwrap
 
   /// Run the opening handshake for `path`. Answers the response head;
   /// the test asserts the 101 on it.
   class handshake: sock :: Object path: path :: String -> String =>
     (Erlang gen_tcp)
       send: sock
-      with: ("GET "
-        ++ path
-        ++ " HTTP/1.1\r\nhost: localhost\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\nsec-websocket-version: 13\r\n\r\n")
+      with: ("GET " ++ path
+        ++ " HTTP/1.1\r\nhost: localhost\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\nsec-websocket-version: 13\r\n\r\n"
+      )
     head := ""
-    [(head includesSubstring: "\r\n\r\n") not] whileTrue: [
-      head := head concat: (((Erlang gen_tcp) recv: sock with: 1 with: 5000) unwrap)
-    ]
+    [(head includesSubstring: "\r\n\r\n") not]
+      whileTrue: [head := head concat: (((Erlang gen_tcp) recv: sock with: 1 with: 5000) unwrap)]
     head
 
   /// Send a masked text frame. Answers nil.
@@ -76,4 +76,5 @@ Object subclass: WsTestClient
     ]
 
   /// The close code carried by a close frame body.
-  class closeCode: data :: Binary -> Integer => (data byteAt: 0) * 256 + (data byteAt: 1)
+  class closeCode: data :: Binary -> Integer =>
+    (data byteAt: 0) * 256 + (data byteAt: 1)
