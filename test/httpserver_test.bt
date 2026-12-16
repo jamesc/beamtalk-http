@@ -165,8 +165,8 @@ TestCase subclass: HTTPServerTest
       start: 0
       handler: [:req |
         body := req body
-        HTTPResponse
-          new: #{#status => 200, #body => (body isKindOf: String) printString ++ ":" ++ body}
+        kind := (body isKindOf: String) printString
+        HTTPResponse new: #{#status => 200, #body => kind ++ ":" ++ body asStringUnchecked}
       ]
     url := "http://127.0.0.1:" ++ self.srv port asString ++ "/echo"
     resp := (HTTPClient post: url body: "test data") unwrap
