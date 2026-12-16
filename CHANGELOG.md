@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.11
+
+Patch release. Builds on Buccaneer 0.1.11 (with Catalina 0.2.10 and hpack 0.1.2) and Mint 0.2.3, so beamtalk-http resolves with the current versions of its server and client stacks. Through Catalina 0.2.10, a server connection's idle read timeout no longer fires up to 1 ms early. No API change.
+
 ## 0.3.10
 
 Patch release. `HttpExchangeAdapter class>>responseHeaders:` takes `List(List(String | Binary))`, the header type `HTTPResponse` declares, instead of `List(List(String))`. The current Beamtalk type checker compares a list's element types (BT-6350), so 0.3.9 fails to build with it. The method only turns each header pair into a tuple, so there is no behaviour change. Tests that passed a handler block answering `nil`, or a `String | Binary` body to `++`, now use well-typed values. No assertion changed.
