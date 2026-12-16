@@ -529,8 +529,12 @@ TestCase subclass: HttpExchangeAdapterTest
     self assert: (raw asStringUnchecked includesSubstring: "v6")
 
   testInvalidBindRaises =>
-    outcome := Result
-      tryDo: [HTTPServer start: 0 handler: [:req | nil] options: #{#bind => "not-an-ip"}]
+    outcome := Result tryDo: [
+      HTTPServer
+        start: 0
+        handler: [:req | HTTPResponse new: #{#status => 200, #body => "ok"}]
+        options: #{#bind => "not-an-ip"}
+    ]
     self assert: outcome isError
 
   testInvalidHandlerRaises =>

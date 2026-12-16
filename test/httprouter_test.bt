@@ -189,7 +189,9 @@ TestCase subclass: HTTPRouterTest
     self assert: router printString equals: "an HTTPRouter(2 routes)"
 
   testRoutePrintString =>
-    route := HTTPRoute get: "/users/:id" handler: [:req | nil]
+    route := HTTPRoute
+      get: "/users/:id"
+      handler: [:req | HTTPResponse new: #{#status => 200, #body => "ok"}]
     self assert: route printString equals: "an HTTPRoute(GET /users/:id)"
 
   // ===== HTTPRequest params field =====
