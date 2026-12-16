@@ -36,9 +36,9 @@ typed Value subclass: HttpChunkWriter
     Result ok: nil
 
   /// One chunk; an empty one ends the response. Answers
-  /// `Result ok: nil`, or `Result error: #closed` when the client has
-  /// gone (`#not_supported` without an exchange; a String message for
-  /// generic engine errors). Before `startChunked:headers:` this raises
+  /// `Result ok: nil`, or `Result error:` with the engine's reason:
+  /// `#closed` when the client has gone, `#not_supported` without an
+  /// exchange, otherwise the transport's own error. Before `startChunked:headers:` this raises
   /// `NotChunked`.
   sendChunk: data :: Object -> Result(Nil, Object) =>
     ex := self.exchange
@@ -46,8 +46,7 @@ typed Value subclass: HttpChunkWriter
     ex chunk: data
 
   /// End the response (the closing chunk). Answers `Result ok: nil`, or
-  /// `Result error: #closed` when the client has gone (`#not_supported`
-  /// without an exchange; a String message for generic engine errors).
+  /// `Result error:` with the same reasons as `sendChunk:`.
   finish -> Result(Nil, Object) =>
     ex := self.exchange
     ex isNil ifTrue: [^Result error: #not_supported]
