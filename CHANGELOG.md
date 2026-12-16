@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.10
+
+Patch release. `HttpExchangeAdapter class>>responseHeaders:` takes `List(List(String | Binary))`, the header type `HTTPResponse` declares, instead of `List(List(String))`. The current Beamtalk type checker compares a list's element types (BT-6350), so 0.3.9 fails to build with it. The method only turns each header pair into a tuple, so there is no behaviour change. Tests that passed a handler block answering `nil`, or a `String | Binary` body to `++`, now use well-typed values. No assertion changed.
+
 ## 0.3.9
 
 Patch release. `HttpChunkWriter`'s `sendChunk:` and `finish` declare
