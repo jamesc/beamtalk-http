@@ -6,8 +6,7 @@
 /// and anything after the close is dropped.
 sealed typed Value subclass: WsBurstHandler
 
-  class onOpen: _ws :: WebSocketHandle request: _req :: HTTPRequest -> WsBurstHandler =>
-    self new
+  class onOpen: _ws :: WebSocketHandle request: _req :: HTTPRequest -> WsBurstHandler => self new
 
   onText: text :: String ws: ws :: WebSocketHandle -> WsBurstHandler =>
     _ := ws sendText: text

@@ -13,27 +13,21 @@ TestCase subclass: PlugChainTest
 
   // ===== Empty chain =====
   testEmptyChainIsTransparent =>
-    handler := [:req |
-      HTTPResponse new: #{#status => 200, #body => "ok" ++ req path}
-    ]
+    handler := [:req | HTTPResponse new: #{#status => 200, #body => "ok" ++ req path}]
     composed := PlugChain chain: #() handler: handler
     resp := composed value: (self makeRequest: "/x")
     self assert: resp body equals: "ok/x"
 
   // ===== Ordering: request transforms apply outermost-first =====
   testRequestTransformsApplyInListOrder =>
-    handler := [:req |
-      HTTPResponse new: #{#status => 200, #body => req body ++ "[H]"}
-    ]
+    handler := [:req | HTTPResponse new: #{#status => 200, #body => req body ++ "[H]"}]
     composed := PlugChain chain: #((TaggingPlug tag: "A"), (TaggingPlug tag: "B")) handler: handler
     resp := composed value: (self makeRequest: "/")
     self assert: resp body equals: "[A-in][B-in][H][B-out][A-out]"
 
   // ===== Short-circuit: handler and downstream plugs never run =====
   testShortCircuitSkipsHandler =>
-    handler := [:req |
-      HTTPResponse new: #{#status => 200, #body => "should not run"}
-    ]
+    handler := [:req | HTTPResponse new: #{#status => 200, #body => "should not run"}]
     composed := PlugChain chain: #(BlockingPlug new) handler: handler
     resp := composed value: (self makeRequest: "/")
     self assert: resp status equals: 403
@@ -41,9 +35,7 @@ TestCase subclass: PlugChainTest
 
   // ===== A plug before the blocking one still wraps its response =====
   testPlugBeforeShortCircuitStillWrapsTheResponse =>
-    handler := [:req |
-      HTTPResponse new: #{#status => 200, #body => "unreachable"}
-    ]
+    handler := [:req | HTTPResponse new: #{#status => 200, #body => "unreachable"}]
     composed := PlugChain chain: #((TaggingPlug tag: "A"), BlockingPlug new) handler: handler
     resp := composed value: (self makeRequest: "/")
     self assert: resp status equals: 403
@@ -52,10 +44,7 @@ TestCase subclass: PlugChainTest
   // ===== Interop: PlugChain result works as an HTTPServer handler =====
   testComposedChainWorksAsHttpServerHandler =>
     handler := [:req |
-      HTTPResponse new: #{
-        #status => 200,
-        #body => req body asStringUnchecked ++ "done"
-      }
+      HTTPResponse new: #{#status => 200, #body => req body asStringUnchecked ++ "done"}
     ]
     composed := PlugChain chain: #((TaggingPlug tag: "A")) handler: handler
     self.srv := HTTPServer start: 0 handler: composed
@@ -66,10 +55,7 @@ TestCase subclass: PlugChainTest
   // ===== Interop: PlugChain result works as a single HTTPRouter route handler =====
   testComposedChainWorksAsRouterRouteHandler =>
     inner := [:req |
-      HTTPResponse new: #{
-        #status => 200,
-        #body => req body asStringUnchecked ++ "routed"
-      }
+      HTTPResponse new: #{#status => 200, #body => req body asStringUnchecked ++ "routed"}
     ]
     piped := PlugChain chain: #((TaggingPlug tag: "R")) handler: inner
     router := HTTPRouter build: [:r | r get: "/piped" handler: piped]

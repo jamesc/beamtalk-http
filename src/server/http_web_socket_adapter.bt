@@ -67,18 +67,11 @@ sealed typed Value subclass: HttpWebSocketAdapter
     queued isEmpty ifTrue: [^WebSocketResult ok: self]
     queued size =:= 1 ifTrue: [^self sendPayload: (queued at: 1)]
     frames := #()
-    queued
-      do: [:payload :: Object |
-        result := self sendPayload: payload
-        result kind =:= #stop
-          ifTrue: [
-            ^WebSocketResult
-              stop: self
-              code: result code
-              frames: frames
-          ]
-        frames := frames add: (result frames at: 1)
-      ]
+    queued do: [:payload :: Object |
+      result := self sendPayload: payload
+      result kind =:= #stop ifTrue: [^WebSocketResult stop: self code: result code frames: frames]
+      frames := frames add: (result frames at: 1)
+    ]
     WebSocketResult push: frames state: self
 
   handleInfo: message :: Object -> WebSocketResult =>
@@ -118,6 +111,4 @@ sealed typed Value subclass: HttpWebSocketAdapter
       ifFalse: [WebSocketResult ok: self]
 
   terminate: reason :: Object -> Object =>
-    (self state respondsTo: #onClose:) ifTrue: [
-      self state onClose: reason
-    ] ifFalse: [nil]
+    (self state respondsTo: #onClose:) ifTrue: [self state onClose: reason] ifFalse: [nil]

@@ -34,139 +34,74 @@ TestCase subclass: HTTPRouterMatchTest
     params
 
   one: method :: String path: path :: String -> HTTPRouter =>
-    HTTPRouter
-      routes: #(self
-        route: method
-        path: path
-        tag: "only")
+    HTTPRouter routes: #(self route: method path: path tag: "only")
 
   // ===== Compilation =====
   testCompileEmptyRoutes =>
     router := HTTPRouter routes: #()
     self assert: router routeCount equals: 0
 
-  testCompileSingleRoute =>
-    self assert: (self one: "GET" path: "/hello") routeCount equals: 1
+  testCompileSingleRoute => self assert: (self one: "GET" path: "/hello") routeCount equals: 1
 
   testCompileMultipleRoutes =>
     router := HTTPRouter
-      routes: #(self
-        route: "GET"
-        path: "/"
-        tag: "a", self
-        route: "POST"
-        path: "/users"
-        tag: "b", self
-        route: "GET"
-        path: "/users/:id"
-        tag: "c")
+      routes: #(
+        self route: "GET" path: "/" tag: "a",
+        self route: "POST" path: "/users" tag: "b",
+        self route: "GET" path: "/users/:id" tag: "c"
+      )
     self assert: router routeCount equals: 3
 
   // ===== Exact match =====
   testMatchRootPath =>
     router := self one: "GET" path: "/"
-    self
-      assert: (self
-        tagOf: router
-        method: "GET"
-        path: "/")
-      equals: "only"
-    self
-      assert: (self
-        paramsOf: router
-        method: "GET"
-        path: "/")
-      equals: #{}
+    self assert: (self tagOf: router method: "GET" path: "/") equals: "only"
+    self assert: (self paramsOf: router method: "GET" path: "/") equals: #{}
 
   testMatchSimplePath =>
     router := self one: "GET" path: "/hello"
-    self
-      assert: (self
-        tagOf: router
-        method: "GET"
-        path: "/hello")
-      equals: "only"
-    self
-      assert: (self
-        paramsOf: router
-        method: "GET"
-        path: "/hello")
-      equals: #{}
+    self assert: (self tagOf: router method: "GET" path: "/hello") equals: "only"
+    self assert: (self paramsOf: router method: "GET" path: "/hello") equals: #{}
 
   testMatchNestedPath =>
     router := self one: "GET" path: "/api/v1/users"
-    self
-      assert: (self
-        paramsOf: router
-        method: "GET"
-        path: "/api/v1/users")
-      equals: #{}
+    self assert: (self paramsOf: router method: "GET" path: "/api/v1/users") equals: #{}
 
   // ===== Parameterized routes =====
   testMatchSingleParam =>
     router := self one: "GET" path: "/users/:id"
-    self
-      assert: (self
-        paramsOf: router
-        method: "GET"
-        path: "/users/42")
-      equals: #{"id" => "42"}
+    self assert: (self paramsOf: router method: "GET" path: "/users/42") equals: #{"id" => "42"}
 
   testMatchMultipleParams =>
     router := self one: "GET" path: "/users/:userId/posts/:postId"
-    params := self
-      paramsOf: router
-      method: "GET"
-      path: "/users/7/posts/99"
+    params := self paramsOf: router method: "GET" path: "/users/7/posts/99"
     self assert: params equals: #{"userId" => "7", "postId" => "99"}
 
   testParamCapturesAnySegment =>
     router := self one: "GET" path: "/files/:name"
-    params := self
-      paramsOf: router
-      method: "GET"
-      path: "/files/my-document.txt"
+    params := self paramsOf: router method: "GET" path: "/files/my-document.txt"
     self assert: params equals: #{"name" => "my-document.txt"}
 
   // ===== Wildcards =====
   testMatchWildcardSingleSegment =>
     router := self one: "GET" path: "/static/*path"
-    params := self
-      paramsOf: router
-      method: "GET"
-      path: "/static/style.css"
+    params := self paramsOf: router method: "GET" path: "/static/style.css"
     self assert: params equals: #{"path" => "style.css"}
 
   testMatchWildcardMultipleSegments =>
     router := self one: "GET" path: "/static/*path"
-    params := self
-      paramsOf: router
-      method: "GET"
-      path: "/static/css/main.css"
+    params := self paramsOf: router method: "GET" path: "/static/css/main.css"
     self assert: params equals: #{"path" => "css/main.css"}
 
   // ===== Method dispatch =====
   testMatchCorrectMethod =>
     router := HTTPRouter
-      routes: #(self
-        route: "GET"
-        path: "/items"
-        tag: "get", self
-        route: "POST"
-        path: "/items"
-        tag: "post")
-    self
-      assert: (self
-        tagOf: router
-        method: "GET"
-        path: "/items")
-      equals: "get"
-    self
-      assert: (self
-        tagOf: router
-        method: "POST"
-        path: "/items")
-      equals: "post"
+      routes: #(
+        self route: "GET" path: "/items" tag: "get",
+        self route: "POST" path: "/items" tag: "post"
+      )
+    self assert: (self tagOf: router method: "GET" path: "/items") equals: "get"
+    self assert: (self tagOf: router method: "POST" path: "/items") equals: "post"
 
   // ===== Not found / method not allowed =====
   testNotFoundWhenNoMatch =>
@@ -188,45 +123,24 @@ TestCase subclass: HTTPRouterMatchTest
   // ===== Route priority =====
   testFirstMatchingRouteWins =>
     router := HTTPRouter
-      routes: #(self
-        route: "GET"
-        path: "/users/:id"
-        tag: "first", self
-        route: "GET"
-        path: "/users/:name"
-        tag: "second")
-    self
-      assert: (self
-        tagOf: router
-        method: "GET"
-        path: "/users/42")
-      equals: "first"
+      routes: #(
+        self route: "GET" path: "/users/:id" tag: "first",
+        self route: "GET" path: "/users/:name" tag: "second"
+      )
+    self assert: (self tagOf: router method: "GET" path: "/users/42") equals: "first"
 
   testExactBeforeParamWhenOrdered =>
     router := HTTPRouter
-      routes: #(self
-        route: "GET"
-        path: "/users/me"
-        tag: "exact", self
-        route: "GET"
-        path: "/users/:id"
-        tag: "param")
-    self
-      assert: (self
-        tagOf: router
-        method: "GET"
-        path: "/users/me")
-      equals: "exact"
+      routes: #(
+        self route: "GET" path: "/users/me" tag: "exact",
+        self route: "GET" path: "/users/:id" tag: "param"
+      )
+    self assert: (self tagOf: router method: "GET" path: "/users/me") equals: "exact"
 
   // ===== Edge cases =====
   testTrailingSlashIsEquivalent =>
     router := self one: "GET" path: "/hello"
-    self
-      assert: (self
-        tagOf: router
-        method: "GET"
-        path: "/hello/")
-      equals: "only"
+    self assert: (self tagOf: router method: "GET" path: "/hello/") equals: "only"
 
   testWildcardRequiresAtLeastOneSegment =>
     router := self one: "GET" path: "/static/*path"
@@ -234,11 +148,7 @@ TestCase subclass: HTTPRouterMatchTest
 
   // ===== Compile-time validation =====
   testWildcardMustBeLastSegment =>
-    self should: [
-      self one: "GET" path: "/static/*path/subdir"
-    ] raise: #type_error
+    self should: [self one: "GET" path: "/static/*path/subdir"] raise: #type_error
 
   testDuplicateParamNamesRejected =>
-    self should: [
-      self one: "GET" path: "/users/:id/posts/:id"
-    ] raise: #type_error
+    self should: [self one: "GET" path: "/users/:id/posts/:id"] raise: #type_error

@@ -7,11 +7,9 @@
 sealed typed Value subclass: WsMinimalHandler
   field: texts :: Integer = 0
 
-  class onOpen: _ws :: WebSocketHandle request: _req :: HTTPRequest -> WsMinimalHandler =>
-    self new
+  class onOpen: _ws :: WebSocketHandle request: _req :: HTTPRequest -> WsMinimalHandler => self new
 
   onText: _text :: String ws: _ws :: WebSocketHandle -> WsMinimalHandler =>
     self withTexts: self texts + 1
 
-  onBinary: _data :: Binary ws: _ws :: WebSocketHandle -> WsMinimalHandler =>
-    self
+  onBinary: _data :: Binary ws: _ws :: WebSocketHandle -> WsMinimalHandler => self

@@ -96,10 +96,7 @@ TestCase subclass: HTTPTest
 
   testResponseBodyAsJsonReturnsErrorForNonUtf8Body =>
     // BT-4173: a non-UTF-8 body stays a Binary; bodyAsJson answers an error Result
-    resp := HTTPResponse new: #{
-      #status => 200,
-      #body => (Binary fromBytes: #(255, 254, 253))
-    }
+    resp := HTTPResponse new: #{#status => 200, #body => (Binary fromBytes: #(255, 254, 253))}
     self deny: resp bodyAsJson isOk
 
   // ===== HTTPClient class-side — get: =====
@@ -144,10 +141,7 @@ TestCase subclass: HTTPTest
 
   // ===== HTTPClient class-side — request:url:options: =====
   testClassRequestGetReturns200 =>
-    resp := (HTTPClient
-      request: #get
-      url: self.baseUrl ++ "/get"
-      options: #{}) unwrap
+    resp := (HTTPClient request: #get url: self.baseUrl ++ "/get" options: #{}) unwrap
     self assert: resp status equals: 200
 
   testClassRequestPostWithBodyOption =>
@@ -213,20 +207,15 @@ TestCase subclass: HTTPTest
   // ===== HTTPClient instance — request:path:options: =====
   testInstanceRequestUsesBaseUrlAndBodyOption =>
     client := HTTPClient spawnWith: #{#baseUrl => self.baseUrl}
-    resp := (client
-      request: #post
-      path: "/post"
-      options: #{#body => "instance-generic"}) unwrap
+    resp := (client request: #post path: "/post" options: #{#body => "instance-generic"}) unwrap
     self assert: resp status equals: 200
     #{"body" => body} := self assertOk: resp bodyAsJson
     self assert: body equals: "instance-generic"
     self assert: client stop equals: #ok
 
   testInstanceRequestHeadersReplaceDefaults =>
-    client := HTTPClient spawnWith: #{
-      #baseUrl => self.baseUrl,
-      #headers => #(#("x-client-header", "persistent"))
-    }
+    client := HTTPClient
+      spawnWith: #{#baseUrl => self.baseUrl, #headers => #(#("x-client-header", "persistent"))}
     resp := (client
       request: #get
       path: "/echo-headers"
@@ -242,7 +231,9 @@ TestCase subclass: HTTPTest
 
   // ===== Per-verb headers conveniences =====
   testClassGetHeaders =>
-    resp := (HTTPClient get: self.baseUrl ++ "/echo-headers" headers: #(#("x-verbose-test", "vget"))) unwrap
+    resp := (HTTPClient
+      get: self.baseUrl ++ "/echo-headers"
+      headers: #(#("x-verbose-test", "vget"))) unwrap
     self assert: resp status equals: 200
     #{"x-verbose-test" => echoed} := self assertOk: resp bodyAsJson
     self assert: echoed equals: "vget"
@@ -254,10 +245,7 @@ TestCase subclass: HTTPTest
       body: "hello") unwrap
     #{"x-verbose-test" => echoed} := self assertOk: headersResp bodyAsJson
     self assert: echoed equals: "vpost"
-    bodyResp := (HTTPClient
-      post: self.baseUrl ++ "/post"
-      headers: #()
-      body: "hello") unwrap
+    bodyResp := (HTTPClient post: self.baseUrl ++ "/post" headers: #() body: "hello") unwrap
     #{"body" => body} := self assertOk: bodyResp bodyAsJson
     self assert: body equals: "hello"
 
@@ -268,24 +256,21 @@ TestCase subclass: HTTPTest
       body: "hello") unwrap
     #{"x-verbose-test" => echoed} := self assertOk: headersResp bodyAsJson
     self assert: echoed equals: "vput"
-    bodyResp := (HTTPClient
-      put: self.baseUrl ++ "/put"
-      headers: #()
-      body: "update") unwrap
+    bodyResp := (HTTPClient put: self.baseUrl ++ "/put" headers: #() body: "update") unwrap
     #{"body" => body} := self assertOk: bodyResp bodyAsJson
     self assert: body equals: "update"
 
   testClassDeleteHeaders =>
-    resp := (HTTPClient delete: self.baseUrl ++ "/echo-headers" headers: #(#("x-verbose-test", "vdelete"))) unwrap
+    resp := (HTTPClient
+      delete: self.baseUrl ++ "/echo-headers"
+      headers: #(#("x-verbose-test", "vdelete"))) unwrap
     self assert: resp status equals: 200
     #{"x-verbose-test" => echoed} := self assertOk: resp bodyAsJson
     self assert: echoed equals: "vdelete"
 
   testInstanceGetHeaders =>
-    client := HTTPClient spawnWith: #{
-      #baseUrl => self.baseUrl,
-      #headers => #(#("x-client-header", "persistent"))
-    }
+    client := HTTPClient
+      spawnWith: #{#baseUrl => self.baseUrl, #headers => #(#("x-client-header", "persistent"))}
     resp := (client get: "/echo-headers" headers: #(#("x-verbose-test", "iget"))) unwrap
     parsed := self assertOk: resp bodyAsJson
     #{"x-verbose-test" => echoed} := parsed
@@ -334,10 +319,8 @@ TestCase subclass: HTTPTest
     self assert: echoed equals: "test-value"
 
   testInstanceCustomHeaderSentInRequest =>
-    client := HTTPClient spawnWith: #{
-      #baseUrl => self.baseUrl,
-      #headers => #(#("x-client-header", "persistent"))
-    }
+    client := HTTPClient
+      spawnWith: #{#baseUrl => self.baseUrl, #headers => #(#("x-client-header", "persistent"))}
     resp := (client get: "/echo-headers") unwrap
     self assert: resp status equals: 200
     #{"x-client-header" => echoed} := self assertOk: resp bodyAsJson
@@ -373,36 +356,22 @@ TestCase subclass: HTTPTest
     self assert: resp status equals: 200
 
   testMaxBodyBytesBelowSizeReturnsError =>
-    result := HTTPClient
-      request: #get
-      url: self.baseUrl ++ "/get"
-      options: #{#maxBodyBytes => 1}
+    result := HTTPClient request: #get url: self.baseUrl ++ "/get" options: #{#maxBodyBytes => 1}
     self deny: result isOk
 
   testMaxBodyBytesZeroReturnsError =>
-    result := HTTPClient
-      request: #get
-      url: self.baseUrl ++ "/get"
-      options: #{#maxBodyBytes => 0}
+    result := HTTPClient request: #get url: self.baseUrl ++ "/get" options: #{#maxBodyBytes => 0}
     self deny: result isOk
 
   testMaxBodyBytesNegativeRaisesTypeError =>
     self
-      should: [
-        HTTPClient
-          request: #get
-          url: self.baseUrl ++ "/get"
-          options: #{#maxBodyBytes => -1}
-      ]
+      should: [HTTPClient request: #get url: self.baseUrl ++ "/get" options: #{#maxBodyBytes => -1}]
       raise: #type_error
 
   // ===== Error cases =====
   testConnectionRefusedReturnsHttpError =>
     // Use a short timeout so the refused connect fails fast
-    result := HTTPClient
-      request: #get
-      url: "http://localhost:1/get"
-      options: #{#timeout => 2000}
+    result := HTTPClient request: #get url: "http://localhost:1/get" options: #{#timeout => 2000}
     self deny: result isOk
 
   testRequestTimeoutReturnsHttpError =>
@@ -414,10 +383,7 @@ TestCase subclass: HTTPTest
       ]
       options: #{}
     url := "http://localhost:" ++ slow port asString ++ "/slow"
-    result := HTTPClient
-      request: #get
-      url: url
-      options: #{#timeout => 200}
+    result := HTTPClient request: #get url: url options: #{#timeout => 200}
     self deny: result isOk
     self assert: slow stop equals: #ok
 
@@ -431,10 +397,7 @@ TestCase subclass: HTTPTest
       options: #{}
     url := "http://localhost:" ++ hung port asString ++ "/hung"
     start := Time monotonic: #millisecond
-    result := HTTPClient
-      request: #get
-      url: url
-      options: #{#timeout => 300}
+    result := HTTPClient request: #get url: url options: #{#timeout => 300}
     elapsed := (Time monotonic: #millisecond) - start
     self deny: result isOk
     self assert: (elapsed < 3000)
@@ -465,9 +428,7 @@ TestCase subclass: HTTPTest
 
   testTypeErrorNonStringPostBody =>
     @expect type
-    self should: [
-      HTTPClient post: self.baseUrl ++ "/post" body: 42
-    ] raise: #type_error
+    self should: [HTTPClient post: self.baseUrl ++ "/post" body: 42] raise: #type_error
 
   // ===== HTTPS connections (opt-in, live network) =====
   //
@@ -478,10 +439,9 @@ TestCase subclass: HTTPTest
   // matching, ALPN offers) is exercised hermetically instead — see the
   // `tlsOptionsFor:` tests in test/httpclient_utils_test.bt.
   testHttpsGetReturnsOkStatus =>
-    (System getEnv: "BEAMTALK_HTTP_LIVE_NETWORK_TESTS")
-      ifNil: [
-        ^self skip: "opt-in: set BEAMTALK_HTTP_LIVE_NETWORK_TESTS=1 to run the live HTTPS test"
-      ]
+    (System getEnv: "BEAMTALK_HTTP_LIVE_NETWORK_TESTS") ifNil: [
+      ^self skip: "opt-in: set BEAMTALK_HTTP_LIVE_NETWORK_TESTS=1 to run the live HTTPS test"
+    ]
     resp := (HTTPClient get: "https://httpbin.org/get") unwrap
     self assert: resp ok
     // A wrong-host certificate must fail verification (never silently OK).

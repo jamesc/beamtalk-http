@@ -9,23 +9,17 @@ TestCase subclass: WebSocketUpgradeTest
   field: srv = nil
 
   setUp =>
-    (Ets exists: #wsUpgradeEvents) ifTrue: [
-      (Ets named: #wsUpgradeEvents) delete
-    ]
+    (Ets exists: #wsUpgradeEvents) ifTrue: [(Ets named: #wsUpgradeEvents) delete]
     Ets new: #wsUpgradeEvents type: #set
     self
 
   tearDown =>
     self.srv isNil ifFalse: [self.srv stop]
     self.srv := nil
-    (Ets exists: #wsUpgradeEvents) ifTrue: [
-      (Ets named: #wsUpgradeEvents) delete
-    ]
+    (Ets exists: #wsUpgradeEvents) ifTrue: [(Ets named: #wsUpgradeEvents) delete]
 
   startWith: handlerClass :: Object -> Integer =>
-    self.srv := HTTPServer start: 0 handler: [:req |
-      HTTPResponse upgradeWebSocket: handlerClass
-    ]
+    self.srv := HTTPServer start: 0 handler: [:req | HTTPResponse upgradeWebSocket: handlerClass]
     self.srv port
 
   shake: port :: Integer -> Object =>
@@ -35,12 +29,11 @@ TestCase subclass: WebSocketUpgradeTest
     client
 
   awaitCloseEvent -> Object =>
-    40
-      timesRepeat: [
-        reason := (Ets named: #wsUpgradeEvents) at: #close ifAbsent: [nil]
-        reason notNil ifTrue: [^reason]
-        Timer sleep: 50
-      ]
+    40 timesRepeat: [
+      reason := (Ets named: #wsUpgradeEvents) at: #close ifAbsent: [nil]
+      reason notNil ifTrue: [^reason]
+      Timer sleep: 50
+    ]
     nil
 
   testTextEcho =>

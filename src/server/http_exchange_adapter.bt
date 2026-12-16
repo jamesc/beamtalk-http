@@ -15,12 +15,11 @@ typed Object subclass: HttpExchangeAdapter
   /// answers 413 past it, while `req readChunk` streams past it in parts.
   class maxBodyBytes -> Integer => 8000000
 
-  /// Serve one request: build the `HTTPRequest`, dispatch, send the
-  /// `HTTPResponse`. Answers 400 for a request the handler must never
-  /// see (non-UTF-8 header value or query part, malformed body framing),
-  /// 413 for an over-large body, and 500 for anything else — a raise in
-  /// the handler or a non-`HTTPResponse` answer included. The engine strips HEAD/204/304 bodies itself and
-  /// sends `100 Continue` when the handler first reads the body.
+  /// Serve one request: build the `HTTPRequest`, dispatch, send the `HTTPResponse`. Answers 400 for
+  /// a request the handler must never see (non-UTF-8 header value or query part, malformed body
+  /// framing), 413 for an over-large body, and 500 for anything else — a raise in the handler or a
+  /// non-`HTTPResponse` answer included. The engine strips HEAD/204/304 bodies itself and sends
+  /// `100 Continue` when the handler first reads the body.
   ///
   /// Engine errors pass through untouched: `TransportError` (dead
   /// socket) and `HTTPError` (protocol problems the pipeline maps to a
@@ -32,35 +31,21 @@ typed Object subclass: HttpExchangeAdapter
   /// Decides the handler's shape on every call; `HTTPServer` decides it
   /// once at start and calls `serve:handler:kind:` instead.
   class serve: ex :: Exchange handler: handler :: Object -> Object =>
-    self
-      serve: ex
-      handler: handler
-      kind: (self handlerKind: handler)
+    self serve: ex handler: handler kind: (self handlerKind: handler)
 
   /// `serve:handler:` with the handler's shape already decided by
   /// `handlerKind:`, so a request does no `isKindOf:` checks on it.
   class serve: ex :: Exchange handler: handler :: Object kind: kind :: Symbol -> Object =>
-    [
-      self
-        respond: ex
-        handler: handler
-        kind: kind
-    ]
+    [self respond: ex handler: handler kind: kind]
       on: Exception
       do: [:e |
-        ((e isKindOf: TransportError) or: [
-          e isKindOf: HTTPError
-        ]) ifTrue: [e pass]
-        started := [
-          ex state =:= #sent or: [ex state =:= #chunked]
-        ] on: Error do: [:err | false]
+        ((e isKindOf: TransportError) or: [e isKindOf: HTTPError]) ifTrue: [e pass]
+        started := [ex state =:= #sent or: [ex state =:= #chunked]] on: Error do: [:err | false]
         // A raise after the response started — including `req body`
         // answering 413 itself once over the limit — passes through to
         // the engine, which closes the connection and logs it.
         started ifTrue: [e pass]
-        Logger error: ("HTTP handler failed: " ++ e printString) metadata: #{
-          #domain => #(#http)
-        }
+        Logger error: ("HTTP handler failed: " ++ e printString) metadata: #{#domain => #(#http)}
         self send500: ex
       ]
 
@@ -83,11 +68,10 @@ typed Object subclass: HttpExchangeAdapter
     // `req body` / `req readChunk`.
     preRead := kind =:= #actor
     body := ""
-    preRead
-      ifTrue: [
-        body := self readBody: ex
-        body isNil ifTrue: [^nil]
-      ]
+    preRead ifTrue: [
+      body := self readBody: ex
+      body isNil ifTrue: [^nil]
+    ]
     req := HTTPRequest
       method: ex method
       path: ex path
@@ -96,54 +80,39 @@ typed Object subclass: HttpExchangeAdapter
       queryParams: query
       params: #{}
       exchange: ex
-    resp := self
-      dispatch: handler
-      kind: kind
-      request: req
+    resp := self dispatch: handler kind: kind request: req
     (resp isKindOf: HTTPResponse) ifFalse: [^self send500: ex]
     // A body read before dispatch is already drained, and so is a
     // request that cannot have one.
     drain := preRead not and: [self mayHaveBody: ex headers: raw]
-    self
-      send: resp
-      on: ex
-      request: req
-      drain: drain
+    self send: resp on: ex request: req drain: drain
 
   /// Send `resp`, whatever its shape: a WebSocket upgrade, a stream, a
   /// file or a plain body. `drain` reads an unread request body first,
   /// so over-large and malformed bodies keep their 413 and 400.
-  class send: resp :: HTTPResponse on: ex :: Exchange request: req :: HTTPRequest drain: drain :: Boolean -> Object =>
-    resp websocketHandler notNil
-      ifTrue: [
-        ^self
-          runUpgrade: ex
-          response: resp
-          request: req
-      ]
+  class send: resp :: HTTPResponse
+    on: ex :: Exchange
+    request: req :: HTTPRequest
+    drain: drain :: Boolean -> Object =>
+    resp websocketHandler notNil ifTrue: [^self runUpgrade: ex response: resp request: req]
     stream := resp stream
     stream notNil ifTrue: [^self runStream: ex block: stream]
     // BT-4500: an exchange whose body was already read to its end (the
     // handler called `req body`) has nothing left to drain.
-    (drain and: [(self bodyComplete: ex) not])
-      ifTrue: [
-        drained := self readRaw: ex
-        drained isNil ifTrue: [^nil]
-      ]
+    (drain and: [(self bodyComplete: ex) not]) ifTrue: [
+      drained := self readRaw: ex
+      drained isNil ifTrue: [^nil]
+    ]
     file := resp file
-    file notNil
-      ifTrue: [
-        ^ex
-          sendFile: resp status
-          headers: (self responseHeaders: resp headers)
-          path: file
-          offset: resp fileOffset
-          length: resp fileLength
-      ]
-    ex
-      sendResp: resp status
-      headers: (self responseHeaders: resp headers)
-      body: resp body
+    file notNil ifTrue: [
+      ^ex
+        sendFile: resp status
+        headers: (self responseHeaders: resp headers)
+        path: file
+        offset: resp fileOffset
+        length: resp fileLength
+    ]
+    ex sendResp: resp status headers: (self responseHeaders: resp headers) body: resp body
 
   /// Whether the exchange's request body was read to its end (or there was
   /// none): `Exchange>>bodyComplete`, a local-state read (Buccaneer after
@@ -161,16 +130,15 @@ typed Object subclass: HttpExchangeAdapter
   /// engine sends `100 Continue`. HTTP/2 can carry a body without
   /// `content-length`, so it always drains.
   class mayHaveBody: ex :: Exchange headers: raw :: HttpHeaders -> Boolean =>
-    raw
-      do: [:t |
-        {name, value} := t
-        name match: [
-          "content-length" -> (value =:= "0") ifFalse: [^true];
-          "transfer-encoding" -> ^true;
-          "expect" -> ^true;
-          _ -> nil
-        ]
+    raw do: [:t |
+      {name, value} := t
+      name match: [
+        "content-length" -> (value =:= "0") ifFalse: [^true];
+        "transfer-encoding" -> ^true;
+        "expect" -> ^true;
+        _ -> nil
       ]
+    ]
     ex httpProtocol =:= #http2
 
   /// Run a `streamWith:` block in the connection process with a writer
@@ -189,8 +157,12 @@ typed Object subclass: HttpExchangeAdapter
   ///   `websocketHandler`.
   /// - `req` (HTTPRequest) — the upgrade request, passed to the
   ///   handler's `onOpen:request:`.
-  class runUpgrade: ex :: Exchange response: resp :: HTTPResponse request: req :: HTTPRequest -> Object =>
-    ex upgradeToWebSocket: (HttpWebSocketAdapter handler: resp websocketHandler request: req) options: #{}
+  class runUpgrade: ex :: Exchange
+    response: resp :: HTTPResponse
+    request: req :: HTTPRequest -> Object =>
+    ex
+      upgradeToWebSocket: (HttpWebSocketAdapter handler: resp websocketHandler request: req)
+      options: #{}
 
   class runStream: ex :: Exchange block: block :: Block(HttpChunkWriter, Object) -> Object =>
     block value: (HttpChunkWriter exchange: ex)
@@ -213,29 +185,26 @@ typed Object subclass: HttpExchangeAdapter
 
   class dispatchRouter: router :: HTTPRouter request: req :: HTTPRequest -> Object =>
     matched := router match: req method path: req path
-    matched =:= #method_not_allowed
-      ifTrue: [
+    matched =:= #method_not_allowed ifTrue: [
+      ^HTTPResponse
+        new: #{
+          #status => 405,
+          #headers => #(#("content-type", "text/plain")),
+          #body => "Method Not Allowed"
+        }
+    ]
+    matched =:= #not_found ifTrue: [
+      nf := router notFoundHandler
+      nf isNil ifTrue: [
         ^HTTPResponse
           new: #{
-            #status => 405,
+            #status => 404,
             #headers => #(#("content-type", "text/plain")),
-            #body => "Method Not Allowed"
+            #body => "Not Found"
           }
       ]
-    matched =:= #not_found
-      ifTrue: [
-        nf := router notFoundHandler
-        nf isNil
-          ifTrue: [
-            ^HTTPResponse
-              new: #{
-                #status => 404,
-                #headers => #(#("content-type", "text/plain")),
-                #body => "Not Found"
-              }
-          ]
-        ^nf value: req
-      ]
+      ^nf value: req
+    ]
     {_, h, p} := matched
     h value: (req withParams: p)
 
@@ -246,28 +215,27 @@ typed Object subclass: HttpExchangeAdapter
   /// valid UTF-8: answer nil otherwise so
   /// the caller sends 400 without running the handler.
   class requestHeaders: headers :: HttpHeaders -> List(List(String)) | Nil =>
-    headers
-      collect: [:t |
-        {name, value} := t
-        // Type-pattern `match:` compiles to an inline tag test; `isKindOf:`
-        // on a built-in goes through a runtime lookup (BT-4500).
-        name match: [
-          n :: String -> n;
-          _ -> ^nil
-        ]
-        // Fast path: a String value, the usual case, skips the Binary
-        // branch and its UTF-8 validation. A String also matches Binary,
-        // so it comes first.
-        value match: [
-          v :: String -> #(name, v);
-          b :: Binary -> [
-            converted := b asString
-            converted isError ifTrue: [^nil]
-            #(name, converted value)
-          ] value;
-          _ -> ^nil
-        ]
+    headers collect: [:t |
+      {name, value} := t
+      // Type-pattern `match:` compiles to an inline tag test; `isKindOf:`
+      // on a built-in goes through a runtime lookup (BT-4500).
+      name match: [
+        n :: String -> n;
+        _ -> ^nil
       ]
+      // Fast path: a String value, the usual case, skips the Binary
+      // branch and its UTF-8 validation. A String also matches Binary,
+      // so it comes first.
+      value match: [
+        v :: String -> #(name, v);
+        b :: Binary -> [
+          converted := b asString
+          converted isError ifTrue: [^nil]
+          #(name, converted value)
+        ] value;
+        _ -> ^nil
+      ]
+    ]
 
   /// The whole body: a String when valid UTF-8, a Binary otherwise.
   /// Before dispatch (actor handlers). Answers nil after sending 400 or
@@ -293,21 +261,19 @@ typed Object subclass: HttpExchangeAdapter
         nil
       ]
     read isNil ifTrue: [^nil]
-    read isError
-      ifTrue: [
-        // The 413 is already on the wire here: answer nil so the caller
-        // returns without sending a second response (sendResp: answers
-        // the Exchange, not nil — a second send would raise AlreadySent).
-        read error =:= #body_too_large
-          ifTrue: [
-            self send413: ex
-            ^nil
-          ]
-        read error =:= #closed ifTrue: [
-          TransportError signal: "client closed connection during body read"
-        ]
-        Error signal: ("Request body read failed: " ++ read error printString)
+    read isError ifTrue: [
+      // The 413 is already on the wire here: answer nil so the caller
+      // returns without sending a second response (sendResp: answers
+      // the Exchange, not nil — a second send would raise AlreadySent).
+      read error =:= #body_too_large ifTrue: [
+        self send413: ex
+        ^nil
       ]
+      read error =:= #closed ifTrue: [
+        TransportError signal: "client closed connection during body read"
+      ]
+      Error signal: ("Request body read failed: " ++ read error printString)
+    ]
     read value
 
   /// A request body as the public `String | Binary` value: a String when
@@ -345,23 +311,13 @@ typed Object subclass: HttpExchangeAdapter
     (addr size =:= 8) ifTrue: [^{addr, true}]
     self badBind
 
-  class badBind -> Never =>
-    Error signal: "Bind must be an IP address (e.g. 127.0.0.1 or ::1)"
+  class badBind -> Never => Error signal: "Bind must be an IP address (e.g. 127.0.0.1 or ::1)"
 
   class send400: ex :: Exchange reason: why :: String -> Object =>
-    ex
-      sendResp: 400
-      headers: #({"content-type", "text/plain"})
-      body: ("Bad Request: " ++ why)
+    ex sendResp: 400 headers: #({"content-type", "text/plain"}) body: ("Bad Request: " ++ why)
 
   class send413: ex :: Exchange -> Object =>
-    ex
-      sendResp: 413
-      headers: #({"content-type", "text/plain"})
-      body: "Request Entity Too Large"
+    ex sendResp: 413 headers: #({"content-type", "text/plain"}) body: "Request Entity Too Large"
 
   class send500: ex :: Exchange -> Object =>
-    ex
-      sendResp: 500
-      headers: #({"content-type", "text/plain"})
-      body: "Internal Server Error"
+    ex sendResp: 500 headers: #({"content-type", "text/plain"}) body: "Internal Server Error"

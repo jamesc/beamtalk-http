@@ -26,12 +26,13 @@ typed Value subclass: HttpChunkWriter
   /// or `Result error: #closed` when the client has gone (`#not_supported`
   /// without an exchange). Starting twice raises `AlreadySent`, as
   /// sending twice does.
-  startChunked: status :: Integer headers: hs :: List(List(String)) -> Result(Nil, Symbol | String) =>
+  startChunked: status :: Integer
+    headers: hs :: List(List(String)) -> Result(Nil, Symbol | String) =>
     ex := self.exchange
     ex isNil ifTrue: [^Result error: #not_supported]
-    [
-      ex sendChunked: status headers: (HttpExchangeAdapter responseHeaders: hs)
-    ] on: TransportError do: [:e | ^Result error: #closed]
+    [ex sendChunked: status headers: (HttpExchangeAdapter responseHeaders: hs)]
+      on: TransportError
+      do: [:e | ^Result error: #closed]
     Result ok: nil
 
   /// One chunk; an empty one ends the response. Answers

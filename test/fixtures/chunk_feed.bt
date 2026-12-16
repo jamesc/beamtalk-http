@@ -9,12 +9,11 @@ Actor subclass: ChunkFeed
   state: index :: Integer = 0
 
   handle: _req :: HTTPRequest -> HTTPResponse =>
-    HTTPResponse
-      streamWith: [:resp |
-        resp startChunked: 200 headers: #(#("content-type", "text/plain"))
-        [self hasMore] whileTrue: [(resp sendChunk: self next) unwrap]
-        resp finish
-      ]
+    HTTPResponse streamWith: [:resp |
+      resp startChunked: 200 headers: #(#("content-type", "text/plain"))
+      [self hasMore] whileTrue: [(resp sendChunk: self next) unwrap]
+      resp finish
+    ]
 
   hasMore -> Boolean => self.index < self.rows size
 

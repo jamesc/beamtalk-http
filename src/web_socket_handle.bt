@@ -79,8 +79,7 @@ sealed typed Value subclass: WebSocketHandle
     self
 
   ownerCheck -> WebSocketHandle =>
-    Pid current =:= self pid
-      ifFalse: [
-        Error signal: "WebSocketHandle used outside its connection process" reason: #not_owner
-      ]
+    Pid current =:= self pid ifFalse: [
+      Error signal: "WebSocketHandle used outside its connection process" reason: #not_owner
+    ]
     self

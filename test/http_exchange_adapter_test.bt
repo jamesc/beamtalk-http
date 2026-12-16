@@ -15,11 +15,7 @@ TestCase subclass: HttpExchangeAdapterTest
 
   startBuccaneer: handler => HTTPServer start: 0 handler: handler
 
-  startBuccaneer: handler options: extra =>
-    HTTPServer
-      start: 0
-      handler: handler
-      options: extra
+  startBuccaneer: handler options: extra => HTTPServer start: 0 handler: handler options: extra
 
   baseUrl => "http://localhost:" ++ self.srv port asString
 
@@ -31,14 +27,10 @@ TestCase subclass: HttpExchangeAdapterTest
       with: #(#binary, {#packet, #raw}, {#active, #false})) unwrap
     (Erlang gen_tcp) send: client with: raw
     got := ""
-    [(got includesSubstring: last) not]
-      whileTrue: [
-        got := got
-          concat: (((Erlang gen_tcp)
-            recv: client
-            with: 0
-            with: 2000) unwrap) asStringUnchecked
-      ]
+    [(got includesSubstring: last) not] whileTrue: [
+      got := got
+        concat: (((Erlang gen_tcp) recv: client with: 0 with: 2000) unwrap) asStringUnchecked
+    ]
     (Erlang gen_tcp) close: client
     got
 
@@ -48,7 +40,9 @@ TestCase subclass: HttpExchangeAdapterTest
     self.srv := self startBuccaneer: [:req |
       HTTPResponse new: #{#status => 200, #body => "at " ++ req path}
     ]
-    raw := self pipelined: "POST /a HTTP/1.1\r\nhost: x\r\ncontent-length: 18\r\n\r\nGET /evil HTTP/1.1GET /b HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n" until: "at /b"
+    raw := self
+      pipelined: "POST /a HTTP/1.1\r\nhost: x\r\ncontent-length: 18\r\n\r\nGET /evil HTTP/1.1GET /b HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n"
+      until: "at /b"
     self assert: (raw includesSubstring: "at /a")
     self assert: (raw includesSubstring: "at /b")
     self deny: (raw includesSubstring: "/evil")
@@ -57,20 +51,18 @@ TestCase subclass: HttpExchangeAdapterTest
     self.srv := self startBuccaneer: [:req |
       HTTPResponse new: #{#status => 200, #body => "at " ++ req path}
     ]
-    raw := self pipelined: "POST /a HTTP/1.1\r\nhost: x\r\ntransfer-encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\nGET /b HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n" until: "at /b"
+    raw := self
+      pipelined: "POST /a HTTP/1.1\r\nhost: x\r\ntransfer-encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\nGET /b HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n"
+      until: "at /b"
     self assert: (raw includesSubstring: "at /a")
     self assert: (raw includesSubstring: "at /b")
     self deny: (raw includesSubstring: "400")
 
   testDuplicateHeadersKeptSeparate =>
-    self.srv := self
-      startBuccaneer: [:req |
-        wanted := req headers select: [:pair | (pair at: 1) =:= "x-foo"]
-        HTTPResponse new: #{
-          #status => 200,
-          #body => (wanted collect: [:pair | pair at: 2]) join: ","
-        }
-      ]
+    self.srv := self startBuccaneer: [:req |
+      wanted := req headers select: [:pair | (pair at: 1) =:= "x-foo"]
+      HTTPResponse new: #{#status => 200, #body => (wanted collect: [:pair | pair at: 2]) join: ","}
+    ]
     resp := (HTTPClient
       request: #get
       url: self baseUrl ++ "/dup"
@@ -79,24 +71,15 @@ TestCase subclass: HttpExchangeAdapterTest
     self assert: resp body equals: "1,2"
 
   testHeadHasNoBody =>
-    self.srv := self startBuccaneer: [:req |
-      HTTPResponse new: #{#status => 200, #body => "hi"}
-    ]
-    resp := (HTTPClient
-      request: #head
-      url: self baseUrl ++ "/"
-      options: #{}) unwrap
+    self.srv := self startBuccaneer: [:req | HTTPResponse new: #{#status => 200, #body => "hi"}]
+    resp := (HTTPClient request: #head url: self baseUrl ++ "/" options: #{}) unwrap
     self assert: resp status equals: 200
     self assert: (resp body asStringUnchecked) equals: ""
 
   testChunkedRequestBody =>
-    self.srv := self
-      startBuccaneer: [:req |
-        HTTPResponse new: #{
-          #status => 200,
-          #body => "got:" ++ req body asStringUnchecked
-        }
-      ]
+    self.srv := self startBuccaneer: [:req |
+      HTTPResponse new: #{#status => 200, #body => "got:" ++ req body asStringUnchecked}
+    ]
     raw := self
       rawPost: self.srv port
       path: "/chunked"
@@ -106,60 +89,49 @@ TestCase subclass: HttpExchangeAdapterTest
     self assert: (raw includesSubstring: "got:hello world")
 
   test100Continue =>
-    self.srv := self
-      startBuccaneer: [:req |
-        HTTPResponse new: #{
-          #status => 200,
-          #body => "got:" ++ req body asStringUnchecked
-        }
-      ]
+    self.srv := self startBuccaneer: [:req |
+      HTTPResponse new: #{#status => 200, #body => "got:" ++ req body asStringUnchecked}
+    ]
     port := self.srv port
     client := ((Erlang gen_tcp)
       connect: {127, 0, 0, 1}
       with: port
       with: #(#binary, {#packet, #raw}, {#active, #false})) unwrap
-    (Erlang gen_tcp) send: client with: "POST /echo100 HTTP/1.1\r\nhost: x\r\ncontent-length: 5\r\nexpect: 100-continue\r\nconnection: close\r\n\r\n"
-    interim := (Erlang gen_tcp)
-      recv: client
-      with: 0
-      with: 500
+    (Erlang gen_tcp)
+      send: client
+      with: "POST /echo100 HTTP/1.1\r\nhost: x\r\ncontent-length: 5\r\nexpect: 100-continue\r\nconnection: close\r\n\r\n"
+    interim := (Erlang gen_tcp) recv: client with: 0 with: 500
     interim isError ifFalse: [
       self assert: (interim value asStringUnchecked startsWith: "HTTP/1.1 100")
     ]
     (Erlang gen_tcp) send: client with: "hello"
-    final := ((Erlang gen_tcp)
-      recv: client
-      with: 0
-      with: 3000) unwrap
+    final := ((Erlang gen_tcp) recv: client with: 0 with: 3000) unwrap
     (Erlang gen_tcp) close: client
     self assert: (final asStringUnchecked includesSubstring: "200 OK")
     self assert: (final asStringUnchecked includesSubstring: "got:hello")
 
   testFlagQueryParam =>
-    self.srv := self
-      startBuccaneer: [:req |
-        HTTPResponse
-          new: #{
-            #status => 200,
-            #body => (req queryParams at: "q") ++ "," ++ (req queryParams at: "flag")
-          }
-      ]
+    self.srv := self startBuccaneer: [:req |
+      HTTPResponse
+        new: #{
+          #status => 200,
+          #body => (req queryParams at: "q") ++ "," ++ (req queryParams at: "flag")
+        }
+    ]
     resp := (HTTPClient get: self baseUrl ++ "/search?q=x&flag") unwrap
     self assert: resp body equals: "x,true"
 
   testEncodedQueryParam =>
-    self.srv := self
-      startBuccaneer: [:req |
-        HTTPResponse new: #{#status => 200, #body => req queryParams at: "name"}
-      ]
+    self.srv := self startBuccaneer: [:req |
+      HTTPResponse new: #{#status => 200, #body => req queryParams at: "name"}
+    ]
     resp := (HTTPClient get: self baseUrl ++ "/?name=%41%42+%43") unwrap
     self assert: resp body equals: "AB C"
 
   testLowercaseHexQueryParam =>
-    self.srv := self
-      startBuccaneer: [:req |
-        HTTPResponse new: #{#status => 200, #body => req queryParams at: "name"}
-      ]
+    self.srv := self startBuccaneer: [:req |
+      HTTPResponse new: #{#status => 200, #body => req queryParams at: "name"}
+    ]
     resp := (HTTPClient get: self baseUrl ++ "/?name=%2f%41") unwrap
     self assert: resp body equals: "/A"
 
@@ -173,15 +145,17 @@ TestCase subclass: HttpExchangeAdapterTest
     self assert: trailing status equals: 400
 
   testEmptyQuerySegmentsSkipped =>
-    self.srv := self
-      startBuccaneer: [:req |
-        HTTPResponse
-          new: #{#status => 200, #body => (req queryParams at: "a")
-              ++ ","
-              ++ (req queryParams at: "b")
-              ++ ","
-              ++ (req queryParams at: "" ifAbsent: ["absent"])}
-      ]
+    self.srv := self startBuccaneer: [:req |
+      HTTPResponse
+        new: #{
+          #status => 200,
+          #body => (req queryParams at: "a")
+            ++ ","
+            ++ (req queryParams at: "b")
+            ++ ","
+            ++ (req queryParams at: "" ifAbsent: ["absent"])
+        }
+    ]
     resp := (HTTPClient get: self baseUrl ++ "/?a=1&&b=2&") unwrap
     self assert: resp body equals: "1,2,absent"
 
@@ -197,9 +171,7 @@ TestCase subclass: HttpExchangeAdapterTest
     self assert: (raw includesSubstring: "400")
 
   testBodyLimitBoundary =>
-    self.srv := self startBuccaneer: [:req |
-      HTTPResponse new: #{#status => 200, #body => "got it"}
-    ]
+    self.srv := self startBuccaneer: [:req | HTTPResponse new: #{#status => 200, #body => "got it"}]
     exact := (HTTPClient post: self baseUrl ++ "/" body: ("x" repeat: 8000000)) unwrap
     self assert: exact status equals: 200
     over := (HTTPClient post: self baseUrl ++ "/" body: ("x" repeat: 8000001)) unwrap
@@ -240,9 +212,7 @@ TestCase subclass: HttpExchangeAdapterTest
     self deny: (v isKindOf: String)
 
   testBodyValueLargeValidBodyIsString =>
-    v := HttpExchangeAdapter bodyValue: (Binary fromBytes: ((1 to: 65536) collect: [:i |
-      120
-    ]))
+    v := HttpExchangeAdapter bodyValue: (Binary fromBytes: ((1 to: 65536) collect: [:i | 120]))
     self assert: (v isKindOf: String)
     self assert: v size equals: 65536
 
@@ -264,14 +234,12 @@ TestCase subclass: HttpExchangeAdapterTest
   testReadBodyHandlerKeepAliveStaysFramed =>
     // Two POSTs on one connection; the handler reads each body, so the
     // adapter skips the drain. The second request must still parse.
-    self.srv := self
-      startBuccaneer: [:req |
-        HTTPResponse new: #{
-          #status => 200,
-          #body => "echo:" ++ req body asStringUnchecked
-        }
-      ]
-    raw := self pipelined: "POST /a HTTP/1.1\r\nhost: x\r\ncontent-length: 3\r\n\r\nabcPOST /b HTTP/1.1\r\nhost: x\r\ncontent-length: 3\r\nconnection: close\r\n\r\nxyz" until: "echo:xyz"
+    self.srv := self startBuccaneer: [:req |
+      HTTPResponse new: #{#status => 200, #body => "echo:" ++ req body asStringUnchecked}
+    ]
+    raw := self
+      pipelined: "POST /a HTTP/1.1\r\nhost: x\r\ncontent-length: 3\r\n\r\nabcPOST /b HTTP/1.1\r\nhost: x\r\ncontent-length: 3\r\nconnection: close\r\n\r\nxyz"
+      until: "echo:xyz"
     self assert: (raw includesSubstring: "echo:abc")
     self assert: (raw includesSubstring: "echo:xyz")
     self deny: (raw includesSubstring: "400")
@@ -279,14 +247,12 @@ TestCase subclass: HttpExchangeAdapterTest
   testFullyReadChunkedBodyKeepAliveStaysFramed =>
     // A chunked body read to its end by the handler skips the drain; the
     // next pipelined request must still parse.
-    self.srv := self
-      startBuccaneer: [:req |
-        HTTPResponse new: #{
-          #status => 200,
-          #body => "echo:" ++ req body asStringUnchecked
-        }
-      ]
-    raw := self pipelined: "POST /a HTTP/1.1\r\nhost: x\r\ntransfer-encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\nPOST /b HTTP/1.1\r\nhost: x\r\ncontent-length: 3\r\nconnection: close\r\n\r\nxyz" until: "echo:xyz"
+    self.srv := self startBuccaneer: [:req |
+      HTTPResponse new: #{#status => 200, #body => "echo:" ++ req body asStringUnchecked}
+    ]
+    raw := self
+      pipelined: "POST /a HTTP/1.1\r\nhost: x\r\ntransfer-encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\nPOST /b HTTP/1.1\r\nhost: x\r\ncontent-length: 3\r\nconnection: close\r\n\r\nxyz"
+      until: "echo:xyz"
     self assert: (raw includesSubstring: "echo:hello")
     self assert: (raw includesSubstring: "echo:xyz")
     self deny: (raw includesSubstring: "400")
@@ -294,35 +260,31 @@ TestCase subclass: HttpExchangeAdapterTest
   testPartlyReadBodyIsStillDrained =>
     // The handler reads one chunk and stops: the rest is drained, so it
     // cannot be parsed as the next request.
-    self.srv := self
-      startBuccaneer: [:req |
-        req readChunk
-        HTTPResponse new: #{#status => 200, #body => "at " ++ req path}
-      ]
-    raw := self pipelined: "POST /a HTTP/1.1\r\nhost: x\r\ncontent-length: 18\r\n\r\nGET /evil HTTP/1.1GET /b HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n" until: "at /b"
+    self.srv := self startBuccaneer: [:req |
+      req readChunk
+      HTTPResponse new: #{#status => 200, #body => "at " ++ req path}
+    ]
+    raw := self
+      pipelined: "POST /a HTTP/1.1\r\nhost: x\r\ncontent-length: 18\r\n\r\nGET /evil HTTP/1.1GET /b HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n"
+      until: "at /b"
     self assert: (raw includesSubstring: "at /a")
     self assert: (raw includesSubstring: "at /b")
     self deny: (raw includesSubstring: "/evil")
 
   testLargeEchoRoundTrips =>
     // A 64 KiB echo through a block handler.
-    self.srv := self startBuccaneer: [:req |
-      HTTPResponse new: #{#status => 200, #body => req body}
-    ]
+    self.srv := self startBuccaneer: [:req | HTTPResponse new: #{#status => 200, #body => req body}]
     resp := (HTTPClient post: self baseUrl ++ "/" body: ("y" repeat: 65536)) unwrap
     self assert: resp body size equals: 65536
 
   testInvalidUtf8BodyIsBinaryInBlockHandler =>
-    self.srv := self
-      startBuccaneer: [:req |
-        HTTPResponse
-          new: #{
-            #status => 200,
-            #body => ((req body isKindOf: String) ifTrue: [
-              "string"
-            ] ifFalse: ["binary"])
-          }
-      ]
+    self.srv := self startBuccaneer: [:req |
+      HTTPResponse
+        new: #{
+          #status => 200,
+          #body => ((req body isKindOf: String) ifTrue: ["string"] ifFalse: ["binary"])
+        }
+    ]
     raw := self
       rawPost: self.srv port
       path: "/bin"
@@ -331,37 +293,31 @@ TestCase subclass: HttpExchangeAdapterTest
     self assert: (raw includesSubstring: "binary")
 
   testEmptyBodyIsEmptyStringInBlockHandler =>
-    self.srv := self
-      startBuccaneer: [:req |
-        HTTPResponse
-          new: #{
-            #status => 200,
-            #body => ((req body isKindOf: String) ifTrue: [
-              "string:" ++ req body size asString
-            ] ifFalse: ["binary"])
-          }
-      ]
+    self.srv := self startBuccaneer: [:req |
+      HTTPResponse
+        new: #{
+          #status => 200,
+          #body => ((req body isKindOf: String)
+            ifTrue: ["string:" ++ req body size asString]
+            ifFalse: ["binary"])
+        }
+    ]
     resp := (HTTPClient post: self baseUrl ++ "/" body: "") unwrap
     self assert: resp body equals: "string:0"
 
   testValidUtf8EchoRoundTrips =>
-    self.srv := self startBuccaneer: [:req |
-      HTTPResponse new: #{#status => 200, #body => req body}
-    ]
+    self.srv := self startBuccaneer: [:req | HTTPResponse new: #{#status => 200, #body => req body}]
     resp := (HTTPClient post: self baseUrl ++ "/" body: "héllo wörld") unwrap
     self assert: resp body equals: "héllo wörld"
 
   testNonUtf8BodyStaysBinary =>
-    self.srv := self
-      startBuccaneer: [:req |
-        HTTPResponse
-          new: #{
-            #status => 200,
-            #body => ((req body isKindOf: Binary) ifTrue: [
-              "binary"
-            ] ifFalse: ["string"])
-          }
-      ]
+    self.srv := self startBuccaneer: [:req |
+      HTTPResponse
+        new: #{
+          #status => 200,
+          #body => ((req body isKindOf: Binary) ifTrue: ["binary"] ifFalse: ["string"])
+        }
+    ]
     raw := self
       rawPost: self.srv port
       path: "/bin"
@@ -380,12 +336,7 @@ TestCase subclass: HttpExchangeAdapterTest
 
   /// A block handler answering the summary of `bodyBytes`.
   bytesHandler =>
-    [:req |
-      HTTPResponse new: #{
-        #status => 200,
-        #body => self bytesSummary: req bodyBytes
-      }
-    ]
+    [:req | HTTPResponse new: #{#status => 200, #body => self bytesSummary: req bodyBytes}]
 
   postInvalid: path =>
     self
@@ -409,45 +360,31 @@ TestCase subclass: HttpExchangeAdapterTest
     self assert: resp body equals: "0:0"
 
   testBodyBytesThenBody =>
-    self.srv := self
-      startBuccaneer: [:req |
-        bytes := req bodyBytes
-        text := req body
-        HTTPResponse
-          new: #{
-            #status => 200,
-            #body => (self bytesSummary: bytes) ++ "|" ++ text asStringUnchecked
-          }
-      ]
+    self.srv := self startBuccaneer: [:req |
+      bytes := req bodyBytes
+      text := req body
+      HTTPResponse
+        new: #{#status => 200, #body => (self bytesSummary: bytes) ++ "|" ++ text asStringUnchecked}
+    ]
     resp := (HTTPClient post: self baseUrl ++ "/" body: "abc") unwrap
     self assert: resp body equals: "3:294|abc"
 
   testBodyThenBodyBytes =>
-    self.srv := self
-      startBuccaneer: [:req |
-        text := req body
-        bytes := req bodyBytes
-        HTTPResponse
-          new: #{
-            #status => 200,
-            #body => text asStringUnchecked ++ "|" ++ (self bytesSummary: bytes)
-          }
-      ]
+    self.srv := self startBuccaneer: [:req |
+      text := req body
+      bytes := req bodyBytes
+      HTTPResponse
+        new: #{#status => 200, #body => text asStringUnchecked ++ "|" ++ (self bytesSummary: bytes)}
+    ]
     resp := (HTTPClient post: self baseUrl ++ "/" body: "abc") unwrap
     self assert: resp body equals: "abc|3:294"
 
   testInvalidBodyBytesThenBodyStaysBinary =>
-    self.srv := self
-      startBuccaneer: [:req |
-        bytes := req bodyBytes
-        kind := (req body isKindOf: String) ifTrue: [
-          "string"
-        ] ifFalse: ["binary"]
-        HTTPResponse new: #{
-          #status => 200,
-          #body => (self bytesSummary: bytes) ++ "|" ++ kind
-        }
-      ]
+    self.srv := self startBuccaneer: [:req |
+      bytes := req bodyBytes
+      kind := (req body isKindOf: String) ifTrue: ["string"] ifFalse: ["binary"]
+      HTTPResponse new: #{#status => 200, #body => (self bytesSummary: bytes) ++ "|" ++ kind}
+    ]
     self assert: ((self postInvalid: "/bin") includesSubstring: "2:509|binary")
 
   testBodyBytesInActorHandler =>
@@ -475,7 +412,10 @@ TestCase subclass: HttpExchangeAdapterTest
   testBodyBytesWithoutExchangeAnswersBufferedBytes =>
     self assert: (self bytesSummary: HTTPRequest new bodyBytes) equals: "0:0"
     self assert: (self bytesSummary: (HTTPRequest new withBody: "héllo") bodyBytes) equals: "6:795"
-    self assert: (self bytesSummary: (HTTPRequest new withBody: (Binary fromBytes: #(255, 254))) bodyBytes) equals: "2:509"
+    self
+      assert: (self
+        bytesSummary: (HTTPRequest new withBody: (Binary fromBytes: #(255, 254))) bodyBytes)
+      equals: "2:509"
 
   testRaiseBecomes500 =>
     self.srv := self startBuccaneer: [:req | Error signal: "boom"]
@@ -483,16 +423,12 @@ TestCase subclass: HttpExchangeAdapterTest
     self assert: resp status equals: 500
 
   testBodyTooLargePrefixRaiseBecomes500 =>
-    self.srv := self startBuccaneer: [:req |
-      Error signal: "body_too_large: not really"
-    ]
+    self.srv := self startBuccaneer: [:req | Error signal: "body_too_large: not really"]
     resp := (HTTPClient get: self baseUrl ++ "/") unwrap
     self assert: resp status equals: 500
 
   testNonResponseBecomes500 =>
-    self.srv := self startBuccaneer: [:req |
-      (req path =:= "/nil") ifTrue: [nil] ifFalse: ["nope"]
-    ]
+    self.srv := self startBuccaneer: [:req | (req path =:= "/nil") ifTrue: [nil] ifFalse: ["nope"]]
     stringResp := (HTTPClient get: self baseUrl ++ "/string") unwrap
     self assert: stringResp status equals: 500
     nilResp := (HTTPClient get: self baseUrl ++ "/nil") unwrap
@@ -514,14 +450,13 @@ TestCase subclass: HttpExchangeAdapterTest
 
   testRouterDispatch =>
     router := HTTPRouter
-      routes: #(HTTPRoute
-        get: "/users/:id"
-        handler: [:req |
-          HTTPResponse new: #{
-            #status => 200,
-            #body => "user:" ++ (req params at: "id")
-          }
-        ])
+      routes: #(
+        HTTPRoute
+          get: "/users/:id"
+          handler: [:req |
+            HTTPResponse new: #{#status => 200, #body => "user:" ++ (req params at: "id")}
+          ]
+      )
     self.srv := self startBuccaneer: router
     okResp := (HTTPClient get: self baseUrl ++ "/users/42") unwrap
     self assert: okResp body equals: "user:42"
@@ -531,23 +466,18 @@ TestCase subclass: HttpExchangeAdapterTest
     self assert: methodResp status equals: 405
 
   testBindOption =>
-    self.srv := self startBuccaneer: [:req |
-      HTTPResponse new: #{#status => 200, #body => "bound"}
-    ] options: #{#bind => "127.0.0.1"}
+    self.srv := self
+      startBuccaneer: [:req | HTTPResponse new: #{#status => 200, #body => "bound"}]
+      options: #{#bind => "127.0.0.1"}
     resp := (HTTPClient get: self baseUrl ++ "/") unwrap
     self assert: resp body equals: "bound"
 
   testPortInUseRaises =>
-    self.srv := self startBuccaneer: [:req |
-      HTTPResponse new: #{#status => 200, #body => "ok"}
-    ]
+    self.srv := self startBuccaneer: [:req | HTTPResponse new: #{#status => 200, #body => "ok"}]
     used := self.srv port
-    clash := Result
-      tryDo: [
-        HTTPServer start: used handler: [:req |
-          HTTPResponse new: #{#status => 200, #body => "no"}
-        ]
-      ]
+    clash := Result tryDo: [
+      HTTPServer start: used handler: [:req | HTTPResponse new: #{#status => 200, #body => "no"}]
+    ]
     self assert: clash isError
 
   testParseBind =>
@@ -579,39 +509,37 @@ TestCase subclass: HttpExchangeAdapterTest
     zoned := HttpExchangeAdapter parseBind: "fe80::1%eth0"
     self assert: (zoned at: 1) equals: {65152, 0, 0, 0, 0, 0, 0, 1}
     self assert: (zoned at: 2) equals: true
-    bad := #("1.2.3.4.5", "1::2::3", "gggg::1", "1:2:3:4:5:6:7::8", "12345::", "not-an-ip", "", "1:::2", "127.0.0.1 ")
-    bad
-      do: [:each |
-        self assert: (Result tryDo: [
-          HttpExchangeAdapter parseBind: each
-        ]) isError
-      ]
+    bad := #(
+      "1.2.3.4.5",
+      "1::2::3",
+      "gggg::1",
+      "1:2:3:4:5:6:7::8",
+      "12345::",
+      "not-an-ip",
+      "",
+      "1:::2",
+      "127.0.0.1 "
+    )
+    bad do: [:each | self assert: (Result tryDo: [HttpExchangeAdapter parseBind: each]) isError]
 
   testBindIpv6 =>
-    self.srv := self startBuccaneer: [:req |
-      HTTPResponse new: #{#status => 200, #body => "v6"}
-    ] options: #{#bind => "::1"}
+    self.srv := self
+      startBuccaneer: [:req | HTTPResponse new: #{#status => 200, #body => "v6"}]
+      options: #{#bind => "::1"}
     port := self.srv port
     client := ((Erlang gen_tcp)
       connect: {0, 0, 0, 0, 0, 0, 0, 1}
       with: port
       with: #(#binary, {#packet, #raw}, {#active, #false}, #inet6)) unwrap
     (Erlang gen_tcp) send: client with: "GET / HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n"
-    raw := ((Erlang gen_tcp)
-      recv: client
-      with: 0
-      with: 3000) unwrap
+    raw := ((Erlang gen_tcp) recv: client with: 0 with: 3000) unwrap
     (Erlang gen_tcp) close: client
     self assert: (raw asStringUnchecked includesSubstring: "v6")
 
   testInvalidBindRaises =>
-    outcome := Result
-      tryDo: [
-        HTTPServer
-          start: 0
-          handler: [:req | nil]
-          options: #{#bind => "not-an-ip"}
-      ]
+    outcome := Result tryDo: [
+      HTTPServer start: 0 handler: [:req | nil] options: #{#bind => "not-an-ip"}
+    ]
     self assert: outcome isError
 
   testInvalidHandlerRaises =>
@@ -650,15 +578,15 @@ TestCase subclass: HttpExchangeAdapterTest
     self assert: (HttpExchangeAdapter requestHeaders: #({"x", 7})) isNil
 
   testClientDisconnectKeepsServing =>
-    self.srv := self startBuccaneer: [:req |
-      HTTPResponse new: #{#status => 200, #body => "alive"}
-    ]
+    self.srv := self startBuccaneer: [:req | HTTPResponse new: #{#status => 200, #body => "alive"}]
     port := self.srv port
     client := ((Erlang gen_tcp)
       connect: {127, 0, 0, 1}
       with: port
       with: #(#binary, {#packet, #raw}, {#active, #false})) unwrap
-    (Erlang gen_tcp) send: client with: "POST /gone HTTP/1.1\r\nhost: x\r\ncontent-length: 100\r\nconnection: close\r\n\r\npartial"
+    (Erlang gen_tcp)
+      send: client
+      with: "POST /gone HTTP/1.1\r\nhost: x\r\ncontent-length: 100\r\nconnection: close\r\n\r\npartial"
     (Erlang gen_tcp) close: client
     resp := (HTTPClient get: self baseUrl ++ "/") unwrap
     self assert: resp body equals: "alive"
@@ -673,10 +601,7 @@ TestCase subclass: HttpExchangeAdapterTest
     self assert: whole status equals: 200
     self assert: whole fileOffset equals: 0
     self assert: whole fileLength equals: #all
-    part := HTTPResponse
-      file: "test/fixtures/stream_file"
-      offset: 4
-      length: 6
+    part := HTTPResponse file: "test/fixtures/stream_file" offset: 4 length: 6
     self assert: part file equals: "test/fixtures/stream_file"
     self assert: part fileOffset equals: 4
     self assert: part fileLength equals: 6
@@ -696,88 +621,77 @@ TestCase subclass: HttpExchangeAdapterTest
     self deny: (outcome error isKindOf: Error)
 
   testStreamWithBlock =>
-    self.srv := self
-      startBuccaneer: [:req |
-        HTTPResponse
-          streamWith: [:resp |
-            resp startChunked: 200 headers: #(#("content-type", "text/plain"))
-            (resp sendChunk: "part1") unwrap
-            (resp sendChunk: "part2") unwrap
-            resp finish
-          ]
+    self.srv := self startBuccaneer: [:req |
+      HTTPResponse streamWith: [:resp |
+        resp startChunked: 200 headers: #(#("content-type", "text/plain"))
+        (resp sendChunk: "part1") unwrap
+        (resp sendChunk: "part2") unwrap
+        resp finish
       ]
+    ]
     resp := (HTTPClient get: self baseUrl ++ "/stream") unwrap
     self assert: resp status equals: 200
     self assert: resp body equals: "part1part2"
 
   testStreamWithRouter =>
     router := HTTPRouter
-      routes: #(HTTPRoute
-        get: "/s"
-        handler: [:req |
-          HTTPResponse
-            streamWith: [:resp |
+      routes: #(
+        HTTPRoute
+          get: "/s"
+          handler: [:req |
+            HTTPResponse streamWith: [:resp |
               resp startChunked: 200 headers: #()
               (resp sendChunk: "routed") unwrap
               resp finish
             ]
-        ])
+          ]
+      )
     self.srv := self startBuccaneer: router
     resp := (HTTPClient get: self baseUrl ++ "/s") unwrap
     self assert: resp body equals: "routed"
 
   testStreamWithActorPullsChunks =>
-    self.srv := self startBuccaneer: (ChunkFeed spawnWith: #{
-      #rows => #("r1", "r2", "r3")
-    })
+    self.srv := self startBuccaneer: (ChunkFeed spawnWith: #{#rows => #("r1", "r2", "r3")})
     resp := (HTTPClient get: self baseUrl ++ "/feed") unwrap
     self assert: resp status equals: 200
     self assert: resp body equals: "r1r2r3"
 
   testStreamUnfinishedIsFinishedByAdapter =>
-    self.srv := self
-      startBuccaneer: [:req |
-        HTTPResponse
-          streamWith: [:resp |
-            resp startChunked: 200 headers: #()
-            (resp sendChunk: "half") unwrap
-            "no-finish"
-          ]
+    self.srv := self startBuccaneer: [:req |
+      HTTPResponse streamWith: [:resp |
+        resp startChunked: 200 headers: #()
+        (resp sendChunk: "half") unwrap
+        "no-finish"
       ]
+    ]
     resp := (HTTPClient get: self baseUrl ++ "/half") unwrap
     self assert: resp status equals: 200
     self assert: resp body equals: "half"
 
   testStreamUnstartedBecomes500 =>
-    self.srv := self startBuccaneer: [:req |
-      HTTPResponse streamWith: [:resp | "never-started"]
-    ]
+    self.srv := self startBuccaneer: [:req | HTTPResponse streamWith: [:resp | "never-started"]]
     resp := (HTTPClient get: self baseUrl ++ "/unstarted") unwrap
     self assert: resp status equals: 500
 
   testStreamDoubleStartCloses =>
-    self.srv := self
-      startBuccaneer: [:req |
-        HTTPResponse
-          streamWith: [:resp |
-            resp startChunked: 200 headers: #()
-            resp startChunked: 200 headers: #()
-            resp finish
-          ]
+    self.srv := self startBuccaneer: [:req |
+      HTTPResponse streamWith: [:resp |
+        resp startChunked: 200 headers: #()
+        resp startChunked: 200 headers: #()
+        resp finish
       ]
+    ]
     raw := self rawGet: self.srv port path: "/double"
     self assert: (raw startsWith: "HTTP/1.1 200")
     self deny: (raw includesSubstring: "0\r\n\r\n")
 
   testStreamChunkBeforeStartBecomes500 =>
-    self.srv := self
-      startBuccaneer: [:req |
-        HTTPResponse
-          streamWith: [:resp |
-            resp sendChunk: "early"
-            resp finish
-          ]
+    self.srv := self startBuccaneer: [:req |
+      HTTPResponse streamWith: [:resp |
+        resp sendChunk: "early"
+        resp finish
       ]
+    ]
     resp := (HTTPClient get: self baseUrl ++ "/early") unwrap
     self assert: resp status equals: 500
 
@@ -789,55 +703,43 @@ TestCase subclass: HttpExchangeAdapterTest
     self assert: resp status equals: 500
 
   testStreamRaiseAfterHeadersCloses =>
-    self.srv := self
-      startBuccaneer: [:req |
-        HTTPResponse
-          streamWith: [:resp |
-            resp startChunked: 200 headers: #()
-            (resp sendChunk: "part") unwrap
-            Error signal: "boom-after-headers"
-            resp finish
-          ]
+    self.srv := self startBuccaneer: [:req |
+      HTTPResponse streamWith: [:resp |
+        resp startChunked: 200 headers: #()
+        (resp sendChunk: "part") unwrap
+        Error signal: "boom-after-headers"
+        resp finish
       ]
+    ]
     raw := self rawGet: self.srv port path: "/boom"
     self assert: (raw startsWith: "HTTP/1.1 200")
     self deny: (raw includesSubstring: "0\r\n\r\n")
 
   testReadChunkStreamsBody =>
-    self.srv := self
-      startBuccaneer: [:req |
-        total := 0
-        done := false
-        [done]
-          whileFalse: [
-            chunk := (req readChunk) unwrap
-            chunk isEmpty ifTrue: [
-              done := true
-            ] ifFalse: [total := total + chunk size]
-          ]
-        HTTPResponse new: #{#status => 200, #body => total printString}
+    self.srv := self startBuccaneer: [:req |
+      total := 0
+      done := false
+      [done] whileFalse: [
+        chunk := (req readChunk) unwrap
+        chunk isEmpty ifTrue: [done := true] ifFalse: [total := total + chunk size]
       ]
+      HTTPResponse new: #{#status => 200, #body => total printString}
+    ]
     resp := (HTTPClient post: self baseUrl ++ "/chunks" body: "hello world") unwrap
     self assert: resp body equals: "11"
 
   testBodyReadsRestAfterReadChunk =>
-    self.srv := self
-      startBuccaneer: [:req |
-        first := (req readChunk) unwrap
-        rest := req body
-        HTTPResponse new: #{
-          #status => 200,
-          #body => (first size + rest size) printString
-        }
-      ]
+    self.srv := self startBuccaneer: [:req |
+      first := (req readChunk) unwrap
+      rest := req body
+      HTTPResponse new: #{#status => 200, #body => (first size + rest size) printString}
+    ]
     big := "y" repeat: 9000000
     resp := (HTTPClient post: self baseUrl ++ "/rest" body: big) unwrap
     self assert: resp body equals: "9000000"
 
   testBodyOverLimitReads413 =>
-    self.srv := self startBuccaneer: [:req |
-      HTTPResponse new: #{#status => 200, #body => req body}
-    ]
+    self.srv := self startBuccaneer: [:req | HTTPResponse new: #{#status => 200, #body => req body}]
     big := "z" repeat: 9000000
     resp := (HTTPClient post: self baseUrl ++ "/big" body: big) unwrap
     self assert: resp status equals: 413
@@ -845,10 +747,8 @@ TestCase subclass: HttpExchangeAdapterTest
   testPlugPreservesExchangeForInform =>
     inner := [:req |
       outcome := req inform: 103 headers: #()
-      HTTPResponse new: #{
-        #status => 200,
-        #body => (outcome isOk ifTrue: ["live"] ifFalse: ["dead"])
-      }
+      HTTPResponse
+        new: #{#status => 200, #body => (outcome isOk ifTrue: ["live"] ifFalse: ["dead"])}
     ]
     composed := PlugChain chain: #((TaggingPlug tag: "A")) handler: inner
     self.srv := self startBuccaneer: composed
@@ -865,12 +765,11 @@ TestCase subclass: HttpExchangeAdapterTest
     self assert: (resp body asStringUnchecked startsWith: "caught:not_owner:")
 
   testInformSends103 =>
-    self.srv := self
-      startBuccaneer: [:req |
-        outcome := req inform: 103 headers: #(#("link", "</app.css>; rel=preload"))
-        outcome isOk ifFalse: [Error signal: "inform failed"]
-        HTTPResponse new: #{#status => 200, #body => "final"}
-      ]
+    self.srv := self startBuccaneer: [:req |
+      outcome := req inform: 103 headers: #(#("link", "</app.css>; rel=preload"))
+      outcome isOk ifFalse: [Error signal: "inform failed"]
+      HTTPResponse new: #{#status => 200, #body => "final"}
+    ]
     raw := self rawGet: self.srv port path: "/early"
     self assert: (raw includesSubstring: "HTTP/1.1 103")
     self assert: (raw includesSubstring: "link: </app.css>")
@@ -878,37 +777,31 @@ TestCase subclass: HttpExchangeAdapterTest
     self assert: (raw endsWith: "final")
 
   testInformRefusedOnHttp10 =>
-    self.srv := self
-      startBuccaneer: [:req |
-        outcome := req inform: 103 headers: #()
-        HTTPResponse
-          new: #{
-            #status => 200,
-            #body => ((outcome error =:= #not_supported) ifTrue: [
-              "unsupported"
-            ] ifFalse: ["other"])
-          }
-      ]
+    self.srv := self startBuccaneer: [:req |
+      outcome := req inform: 103 headers: #()
+      HTTPResponse
+        new: #{
+          #status => 200,
+          #body => ((outcome error =:= #not_supported) ifTrue: ["unsupported"] ifFalse: ["other"])
+        }
+    ]
     raw := self rawHttp10: self.srv port path: "/"
     self assert: (raw includesSubstring: "unsupported")
 
   testFileWhole =>
-    self.srv := self
-      startBuccaneer: [:req |
-        ((HTTPResponse file: "test/fixtures/stream_file") withStatus: 200) withHeaders: #(#("content-type", "text/plain"))
-      ]
+    self.srv := self startBuccaneer: [:req |
+      ((HTTPResponse file: "test/fixtures/stream_file") withStatus: 200)
+        withHeaders: #(#("content-type", "text/plain"))
+    ]
     resp := (HTTPClient get: self baseUrl ++ "/file") unwrap
     self assert: resp status equals: 200
     self assert: resp body equals: "0123456789abcdef"
 
   testFileOffsetLength =>
-    self.srv := self
-      startBuccaneer: [:req |
-        ((HTTPResponse
-          file: "test/fixtures/stream_file"
-          offset: 4
-          length: 6) withStatus: 200) withHeaders: #(#("content-type", "text/plain"))
-      ]
+    self.srv := self startBuccaneer: [:req |
+      ((HTTPResponse file: "test/fixtures/stream_file" offset: 4 length: 6) withStatus: 200)
+        withHeaders: #(#("content-type", "text/plain"))
+    ]
     resp := (HTTPClient get: self baseUrl ++ "/part") unwrap
     self assert: resp body equals: "456789"
 
@@ -919,80 +812,67 @@ TestCase subclass: HttpExchangeAdapterTest
     self assert: resp body equals: "0123456789abcdef"
 
   testUploadOneGibStreamsInBoundedMemory =>
-    self.srv := self
-      startBuccaneer: [:req |
-        total := 0
-        done := false
-        [done]
-          whileFalse: [
-            chunk := (req readChunk) unwrap
-            chunk isEmpty ifTrue: [
-              done := true
-            ] ifFalse: [total := total + chunk size]
-          ]
-        HTTPResponse new: #{#status => 200, #body => total printString}
+    self.srv := self startBuccaneer: [:req |
+      total := 0
+      done := false
+      [done] whileFalse: [
+        chunk := (req readChunk) unwrap
+        chunk isEmpty ifTrue: [done := true] ifFalse: [total := total + chunk size]
       ]
+      HTTPResponse new: #{#status => 200, #body => total printString}
+    ]
     port := self.srv port
     client := ((Erlang gen_tcp)
       connect: {127, 0, 0, 1}
       with: port
       with: #(#binary, {#packet, #raw}, {#active, #false})) unwrap
-    (Erlang gen_tcp) send: client with: "POST /upload HTTP/1.1\r\nhost: x\r\ncontent-length: 1073741824\r\nconnection: close\r\n\r\n"
+    (Erlang gen_tcp)
+      send: client
+      with: "POST /upload HTTP/1.1\r\nhost: x\r\ncontent-length: 1073741824\r\nconnection: close\r\n\r\n"
     piece := "x" repeat: 1048576
     i := 0
-    [i < 1024]
-      whileTrue: [
-        ((Erlang gen_tcp) send: client with: piece) unwrap
-        i := i + 1
-      ]
+    [i < 1024] whileTrue: [
+      ((Erlang gen_tcp) send: client with: piece) unwrap
+      i := i + 1
+    ]
     raw := self recvAll: client
     (Erlang gen_tcp) close: client
     self assert: (raw includesSubstring: "200 OK")
     self assert: (raw includesSubstring: "1073741824")
 
   testDownloadOneGibStreamsInBoundedMemory =>
-    self.srv := self
-      startBuccaneer: [:req |
-        HTTPResponse
-          streamWith: [:resp |
-            resp startChunked: 200 headers: #(#("content-length", "1073741824"))
-            i := 0
-            piece := "a" repeat: 1048576
-            [i < 1024]
-              whileTrue: [
-                (resp sendChunk: piece) unwrap
-                i := i + 1
-              ]
-            resp finish
-          ]
+    self.srv := self startBuccaneer: [:req |
+      HTTPResponse streamWith: [:resp |
+        resp startChunked: 200 headers: #(#("content-length", "1073741824"))
+        i := 0
+        piece := "a" repeat: 1048576
+        [i < 1024] whileTrue: [
+          (resp sendChunk: piece) unwrap
+          i := i + 1
+        ]
+        resp finish
       ]
+    ]
     port := self.srv port
     client := ((Erlang gen_tcp)
       connect: {127, 0, 0, 1}
       with: port
       with: #(#binary, {#packet, #raw}, {#active, #false})) unwrap
-    (Erlang gen_tcp) send: client with: "GET /download HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n"
+    (Erlang gen_tcp)
+      send: client
+      with: "GET /download HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n"
     head := ""
-    [(head asStringUnchecked includesSubstring: "\r\n\r\n") not]
-      whileTrue: [
-        head := head
-          concat: (((Erlang gen_tcp)
-            recv: client
-            with: 1
-            with: 10000) unwrap)
-      ]
+    [(head asStringUnchecked includesSubstring: "\r\n\r\n") not] whileTrue: [
+      head := head concat: (((Erlang gen_tcp) recv: client with: 1 with: 10000) unwrap)
+    ]
     self assert: ((head asStringUnchecked) includesSubstring: "content-length: 1073741824")
     total := 0
     i := 0
-    [i < 1024]
-      whileTrue: [
-        got := ((Erlang gen_tcp)
-          recv: client
-          with: 1048576
-          with: 10000) unwrap
-        total := total + got size
-        i := i + 1
-      ]
+    [i < 1024] whileTrue: [
+      got := ((Erlang gen_tcp) recv: client with: 1048576 with: 10000) unwrap
+      total := total + got size
+      i := i + 1
+    ]
     (Erlang gen_tcp) close: client
     self assert: total equals: 1073741824
 
@@ -1001,7 +881,9 @@ TestCase subclass: HttpExchangeAdapterTest
       connect: {127, 0, 0, 1}
       with: port
       with: #(#binary, {#packet, #raw}, {#active, #false})) unwrap
-    (Erlang gen_tcp) send: client with: "GET " ++ path ++ " HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n"
+    (Erlang gen_tcp)
+      send: client
+      with: "GET " ++ path ++ " HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n"
     raw := self recvAll: client
     (Erlang gen_tcp) close: client
     raw
@@ -1011,7 +893,9 @@ TestCase subclass: HttpExchangeAdapterTest
       connect: {127, 0, 0, 1}
       with: port
       with: #(#binary, {#packet, #raw}, {#active, #false})) unwrap
-    (Erlang gen_tcp) send: client with: "GET " ++ path ++ " HTTP/1.0\r\nhost: x\r\nconnection: close\r\n\r\n"
+    (Erlang gen_tcp)
+      send: client
+      with: "GET " ++ path ++ " HTTP/1.0\r\nhost: x\r\nconnection: close\r\n\r\n"
     raw := self recvAll: client
     (Erlang gen_tcp) close: client
     raw
@@ -1019,16 +903,10 @@ TestCase subclass: HttpExchangeAdapterTest
   recvAll: client =>
     out := ""
     done := false
-    [done]
-      whileFalse: [
-        got := (Erlang gen_tcp)
-          recv: client
-          with: 0
-          with: 5000
-        got isError ifTrue: [
-          done := true
-        ] ifFalse: [out := out concat: got value]
-      ]
+    [done] whileFalse: [
+      got := (Erlang gen_tcp) recv: client with: 0 with: 5000
+      got isError ifTrue: [done := true] ifFalse: [out := out concat: got value]
+    ]
     out asStringUnchecked
 
   rawPost: port path: path headers: headerLines body: body =>
@@ -1044,9 +922,6 @@ TestCase subclass: HttpExchangeAdapterTest
         ++ headerLines
         ++ "connection: close\r\n\r\n"
     (Erlang gen_tcp) send: client with: body
-    raw := ((Erlang gen_tcp)
-      recv: client
-      with: 0
-      with: 3000) unwrap
+    raw := ((Erlang gen_tcp) recv: client with: 0 with: 3000) unwrap
     (Erlang gen_tcp) close: client
     raw asStringUnchecked

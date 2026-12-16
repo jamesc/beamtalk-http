@@ -10,9 +10,7 @@ TestCase subclass: RequestLoggerTest
     HTTPRequest new: #{#method => "GET", #path => path, #body => ""}
 
   testPassesResponseThroughUnchanged =>
-    handler := [:req |
-      HTTPResponse new: #{#status => 200, #body => "ok" ++ req path}
-    ]
+    handler := [:req | HTTPResponse new: #{#status => 200, #body => "ok" ++ req path}]
     composed := PlugChain chain: #(RequestLogger new) handler: handler
     resp := composed value: (self makeRequest: "/x")
     self assert: resp status equals: 200
