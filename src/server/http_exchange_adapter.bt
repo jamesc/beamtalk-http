@@ -296,7 +296,7 @@ typed Object subclass: HttpExchangeAdapter
     ]
 
   /// `HTTPResponse` header pairs to engine tuples.
-  class responseHeaders: headers :: List(List(String)) -> List(Tuple) =>
+  class responseHeaders: headers :: List(List(String | Binary)) -> List(Tuple) =>
     headers collect: [:pair | {(pair at: 1), (pair at: 2)}]
 
   /// A `#bind` address to the `{ip, inet6?}` pair Catalina's transport
