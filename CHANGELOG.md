@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.9
+
+Patch release. `HttpChunkWriter`'s `sendChunk:` and `finish` declare
+`Result(Nil, Object)` (BT-6355), which the current Beamtalk type checker
+needs; the values returned are unchanged. The source is reformatted for
+the width-100 formatter, and CI builds against the nightly Beamtalk
+channel.
+
 ## 0.3.8
 
 Patch release. `test/httpclient_test.bt` reaches `HTTPClient`'s `new` guard
@@ -8,15 +16,6 @@ Beamtalk compiler, which rejects `new` on an Actor subclass at compile
 time (BT-5812, BT-5874). No library behaviour change.
 
 ## Unreleased
-
-### HttpChunkWriter: `sendChunk:` and `finish` error type is `Object` (BT-6355)
-
-`sendChunk:` and `finish` now declare `Result(Nil, Object)`. They pass on
-buccaneer's `chunk:` result, whose error is the transport's own reason, not
-only a Symbol or String; the structured type checker rejects the old
-declaration. The values returned are unchanged. `startChunked:headers:`
-keeps `Result(Nil, Symbol | String)`: it maps every transport error to
-`#closed`.
 
 ### HTTPRequest bodyBytes: the raw body, no UTF-8 check (BT-4500)
 
