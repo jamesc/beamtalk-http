@@ -22,14 +22,14 @@ sealed typed Value subclass: PlugChain
 
   /// Compose `plugs` around `handler`, outermost-first.
   class chain: plugs :: List(Plug)
-    handler: handler :: Block(HTTPRequest, HTTPResponse) -> Block(HTTPRequest, HTTPResponse) =>
+      handler: handler :: Block(HTTPRequest, HTTPResponse) -> Block(HTTPRequest, HTTPResponse) =>
     self wrapFrom: 1 plugs: plugs handler: handler
 
   /// Recursively wrap `handler` in `plugs[index..]`; `plugs[index]` ends up
   /// as the outermost layer of the returned block.
   class wrapFrom: index :: Integer
-    plugs: plugs :: List(Plug)
-    handler: handler :: Block(HTTPRequest, HTTPResponse) -> Block(HTTPRequest, HTTPResponse) =>
+      plugs: plugs :: List(Plug)
+      handler: handler :: Block(HTTPRequest, HTTPResponse) -> Block(HTTPRequest, HTTPResponse) =>
     index > plugs size
       ifTrue: [handler]
       ifFalse: [

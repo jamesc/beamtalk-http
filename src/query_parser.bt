@@ -55,7 +55,7 @@ typed Object subclass: QueryParser
     self percentRun: s into: #()
 
   class percentRun: rest :: String
-    into: bytes :: List(Integer) -> Tuple(List(Integer), String) | Nil =>
+      into: bytes :: List(Integer) -> Tuple(List(Integer), String) | Nil =>
     rest match: [
       <<37:8, hi:8, lo:8, tail/binary>> -> self percentGroup: hi low: lo tail: tail into: bytes;
       _ -> bytes isEmpty ifTrue: [nil] ifFalse: [{bytes, rest}]
@@ -64,9 +64,9 @@ typed Object subclass: QueryParser
   /// One `%hl` group already split off: its decoded byte joins `bytes`
   /// and the run continues in `tail`; nil on a non-hex digit.
   class percentGroup: hi :: Integer
-    low: lo :: Integer
-    tail: tail :: Binary
-    into: bytes :: List(Integer) -> Tuple(List(Integer), String) | Nil =>
+      low: lo :: Integer
+      tail: tail :: Binary
+      into: bytes :: List(Integer) -> Tuple(List(Integer), String) | Nil =>
     h := self hexValue: hi
     l := self hexValue: lo
     (h isNil or: [l isNil]) ifTrue: [^nil]

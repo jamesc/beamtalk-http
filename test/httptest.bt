@@ -145,10 +145,8 @@ TestCase subclass: HTTPTest
     self assert: resp status equals: 200
 
   testClassRequestPostWithBodyOption =>
-    resp := (HTTPClient
-      request: #post
-      url: self.baseUrl ++ "/post"
-      options: #{#body => "payload"}) unwrap
+    resp := (HTTPClient request: #post url: self.baseUrl ++ "/post" options: #{#body => "payload"}
+    ) unwrap
     self assert: resp status equals: 200
     #{"body" => body} := self assertOk: resp bodyAsJson
     self assert: body equals: "payload"
@@ -159,7 +157,8 @@ TestCase subclass: HTTPTest
     resp := (HTTPClient
       request: #post
       url: self.baseUrl ++ "/post"
-      options: #{#body => "payload", #timeout => 5000}) unwrap
+      options: #{#body => "payload", #timeout => 5000}
+    ) unwrap
     self assert: resp status equals: 200
 
   // ===== HTTPClient instance — get: =====
@@ -214,12 +213,15 @@ TestCase subclass: HTTPTest
     self assert: client stop equals: #ok
 
   testInstanceRequestHeadersReplaceDefaults =>
-    client := HTTPClient
-      spawnWith: #{#baseUrl => self.baseUrl, #headers => #(#("x-client-header", "persistent"))}
+    client := HTTPClient spawnWith: #{
+      #baseUrl => self.baseUrl,
+      #headers => #(#("x-client-header", "persistent"))
+    }
     resp := (client
       request: #get
       path: "/echo-headers"
-      options: #{#headers => #(#("x-req-header", "req"))}) unwrap
+      options: #{#headers => #(#("x-req-header", "req"))}
+    ) unwrap
     parsed := self assertOk: resp bodyAsJson
     #{"x-req-header" => echoed} := parsed
     self assert: echoed equals: "req"
@@ -231,9 +233,8 @@ TestCase subclass: HTTPTest
 
   // ===== Per-verb headers conveniences =====
   testClassGetHeaders =>
-    resp := (HTTPClient
-      get: self.baseUrl ++ "/echo-headers"
-      headers: #(#("x-verbose-test", "vget"))) unwrap
+    resp := (HTTPClient get: self.baseUrl ++ "/echo-headers" headers: #(#("x-verbose-test", "vget"))
+    ) unwrap
     self assert: resp status equals: 200
     #{"x-verbose-test" => echoed} := self assertOk: resp bodyAsJson
     self assert: echoed equals: "vget"
@@ -242,7 +243,8 @@ TestCase subclass: HTTPTest
     headersResp := (HTTPClient
       post: self.baseUrl ++ "/echo-headers"
       headers: #(#("x-verbose-test", "vpost"))
-      body: "hello") unwrap
+      body: "hello"
+    ) unwrap
     #{"x-verbose-test" => echoed} := self assertOk: headersResp bodyAsJson
     self assert: echoed equals: "vpost"
     bodyResp := (HTTPClient post: self.baseUrl ++ "/post" headers: #() body: "hello") unwrap
@@ -253,7 +255,8 @@ TestCase subclass: HTTPTest
     headersResp := (HTTPClient
       put: self.baseUrl ++ "/echo-headers"
       headers: #(#("x-verbose-test", "vput"))
-      body: "hello") unwrap
+      body: "hello"
+    ) unwrap
     #{"x-verbose-test" => echoed} := self assertOk: headersResp bodyAsJson
     self assert: echoed equals: "vput"
     bodyResp := (HTTPClient put: self.baseUrl ++ "/put" headers: #() body: "update") unwrap
@@ -263,14 +266,17 @@ TestCase subclass: HTTPTest
   testClassDeleteHeaders =>
     resp := (HTTPClient
       delete: self.baseUrl ++ "/echo-headers"
-      headers: #(#("x-verbose-test", "vdelete"))) unwrap
+      headers: #(#("x-verbose-test", "vdelete"))
+    ) unwrap
     self assert: resp status equals: 200
     #{"x-verbose-test" => echoed} := self assertOk: resp bodyAsJson
     self assert: echoed equals: "vdelete"
 
   testInstanceGetHeaders =>
-    client := HTTPClient
-      spawnWith: #{#baseUrl => self.baseUrl, #headers => #(#("x-client-header", "persistent"))}
+    client := HTTPClient spawnWith: #{
+      #baseUrl => self.baseUrl,
+      #headers => #(#("x-client-header", "persistent"))
+    }
     resp := (client get: "/echo-headers" headers: #(#("x-verbose-test", "iget"))) unwrap
     parsed := self assertOk: resp bodyAsJson
     #{"x-verbose-test" => echoed} := parsed
@@ -283,20 +289,16 @@ TestCase subclass: HTTPTest
 
   testInstancePostHeadersBody =>
     client := HTTPClient spawnWith: #{#baseUrl => self.baseUrl}
-    resp := (client
-      post: "/echo-headers"
-      headers: #(#("x-verbose-test", "ipost"))
-      body: "data") unwrap
+    resp := (client post: "/echo-headers" headers: #(#("x-verbose-test", "ipost")) body: "data"
+    ) unwrap
     #{"x-verbose-test" => echoed} := self assertOk: resp bodyAsJson
     self assert: echoed equals: "ipost"
     self assert: client stop equals: #ok
 
   testInstancePutHeadersBody =>
     client := HTTPClient spawnWith: #{#baseUrl => self.baseUrl}
-    resp := (client
-      put: "/echo-headers"
-      headers: #(#("x-verbose-test", "iput"))
-      body: "data") unwrap
+    resp := (client put: "/echo-headers" headers: #(#("x-verbose-test", "iput")) body: "data"
+    ) unwrap
     #{"x-verbose-test" => echoed} := self assertOk: resp bodyAsJson
     self assert: echoed equals: "iput"
     self assert: client stop equals: #ok
@@ -313,14 +315,17 @@ TestCase subclass: HTTPTest
     resp := (HTTPClient
       request: #get
       url: self.baseUrl ++ "/echo-headers"
-      options: #{#headers => #(#("x-test-key", "test-value"))}) unwrap
+      options: #{#headers => #(#("x-test-key", "test-value"))}
+    ) unwrap
     self assert: resp status equals: 200
     #{"x-test-key" => echoed} := self assertOk: resp bodyAsJson
     self assert: echoed equals: "test-value"
 
   testInstanceCustomHeaderSentInRequest =>
-    client := HTTPClient
-      spawnWith: #{#baseUrl => self.baseUrl, #headers => #(#("x-client-header", "persistent"))}
+    client := HTTPClient spawnWith: #{
+      #baseUrl => self.baseUrl,
+      #headers => #(#("x-client-header", "persistent"))
+    }
     resp := (client get: "/echo-headers") unwrap
     self assert: resp status equals: 200
     #{"x-client-header" => echoed} := self assertOk: resp bodyAsJson
@@ -352,7 +357,8 @@ TestCase subclass: HTTPTest
     resp := (HTTPClient
       request: #get
       url: self.baseUrl ++ "/get"
-      options: #{#maxBodyBytes => 100000}) unwrap
+      options: #{#maxBodyBytes => 100000}
+    ) unwrap
     self assert: resp status equals: 200
 
   testMaxBodyBytesBelowSizeReturnsError =>
@@ -407,7 +413,8 @@ TestCase subclass: HTTPTest
     resp := (HTTPClient
       request: #get
       url: self.baseUrl ++ "/large"
-      options: #{#maxBodyBytes => 200000}) unwrap
+      options: #{#maxBodyBytes => 200000}
+    ) unwrap
     self assert: resp status equals: 200
     self assert: (resp body size) equals: 100000
 

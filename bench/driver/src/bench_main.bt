@@ -31,19 +31,18 @@ Object subclass: BenchMain
     1
       to: workers
       do: [:i |
-        w := BenchWorker
-          spawnWith: #{
-            #mode => mode,
-            #baseUrl => base,
-            #host => "127.0.0.1",
-            #port => port,
-            #deadlineMs => deadline,
-            #warmupEndMs => warmupEnd,
-            #samplesPath => out ++ "/samples-w" ++ i asString,
-            #donePath => out ++ "/done-w" ++ i asString,
-            #errPath => out ++ "/errors-w" ++ i asString,
-            #streams => streams
-          }
+        w := BenchWorker spawnWith: #{
+          #mode => mode,
+          #baseUrl => base,
+          #host => "127.0.0.1",
+          #port => port,
+          #deadlineMs => deadline,
+          #warmupEndMs => warmupEnd,
+          #samplesPath => out ++ "/samples-w" ++ i asString,
+          #donePath => out ++ "/done-w" ++ i asString,
+          #errPath => out ++ "/errors-w" ++ i asString,
+          #streams => streams
+        }
         w run!
       ]
     waitUntil := deadline + 120000
@@ -62,21 +61,10 @@ Object subclass: BenchMain
     ]
     File
       writeAll: out ++ "/meta.json"
-      contents: ("\{""row"": """
-        ++ row
-        ++ """, ""impl"": """
-        ++ impl
-        ++ """, ""round"": "
-        ++ round
-        ++ ", ""workers"": "
-        ++ workers asString
-        ++ ", ""duration_ms"": "
-        ++ durationMs asString
-        ++ ", ""warmup_ms"": "
-        ++ warmupMs asString
-        ++ ", ""streams"": "
-        ++ streams asString
-        ++ "}")
+      contents: ("\{""row"": """ ++ row ++ """, ""impl"": """ ++ impl ++ """, ""round"": " ++ round
+        ++ ", ""workers"": " ++ workers asString ++ ", ""duration_ms"": " ++ durationMs asString
+        ++ ", ""warmup_ms"": " ++ warmupMs asString ++ ", ""streams"": " ++ streams asString ++ "}"
+      )
     srv stop
 
   class parseArgs: args => self parseArgs: args into: Dictionary new
@@ -85,9 +73,8 @@ Object subclass: BenchMain
   // hash like) Strings: normalize to text once, here.
   class parseArgs: args into: opts =>
     args isEmpty ifTrue: [^opts]
-    (args size) < 2 ifTrue: [
-      Error signal: "bench flag without value: " ++ (args at: 1) asStringUnchecked
-    ]
+    (args size) < 2
+      ifTrue: [Error signal: "bench flag without value: " ++ (args at: 1) asStringUnchecked]
     self
       parseArgs: (args drop: 2)
       into: (opts at: ((args at: 1) asStringUnchecked) put: ((args at: 2) asStringUnchecked))

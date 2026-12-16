@@ -59,12 +59,11 @@ TestCase subclass: HTTPRouterTest
 
   // ===== Route array API =====
   testRouteArrayAPI =>
-    router := HTTPRouter
-      routes: #(
-        HTTPRoute
-          get: "/"
-          handler: [:req | HTTPResponse new: #{#status => 200, #body => "array home"}]
-      )
+    router := HTTPRouter routes: #(
+      HTTPRoute
+        get: "/"
+        handler: [:req | HTTPResponse new: #{#status => 200, #body => "array home"}]
+    )
     self.srv := HTTPServer start: 0 handler: router
     url := "http://localhost:" ++ self.srv port asString ++ "/"
     resp := (HTTPClient get: url) unwrap
@@ -92,8 +91,10 @@ TestCase subclass: HTTPRouterTest
         handler: [:req |
           uid := req param: "userId"
           pid := req param: "postId"
-          HTTPResponse
-            new: #{#status => 200, #body => uid asStringUnchecked ++ ":" ++ pid asStringUnchecked}
+          HTTPResponse new: #{
+            #status => 200,
+            #body => uid asStringUnchecked ++ ":" ++ pid asStringUnchecked
+          }
         ]
     ]
     self.srv := HTTPServer start: 0 handler: router

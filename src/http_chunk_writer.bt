@@ -27,7 +27,7 @@ typed Value subclass: HttpChunkWriter
   /// without an exchange). Starting twice raises `AlreadySent`, as
   /// sending twice does.
   startChunked: status :: Integer
-    headers: hs :: List(List(String)) -> Result(Nil, Symbol | String) =>
+      headers: hs :: List(List(String)) -> Result(Nil, Symbol | String) =>
     ex := self.exchange
     ex isNil ifTrue: [^Result error: #not_supported]
     [ex sendChunked: status headers: (HttpExchangeAdapter responseHeaders: hs)]

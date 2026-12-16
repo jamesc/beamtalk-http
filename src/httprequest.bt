@@ -158,9 +158,8 @@ sealed typed Value subclass: HTTPRequest
         HttpExchangeAdapter send413: ex
         Error signal: "request body exceeds the size limit"
       ]
-      read error =:= #closed ifTrue: [
-        TransportError signal: "client closed connection during body read"
-      ]
+      read error =:= #closed
+        ifTrue: [TransportError signal: "client closed connection during body read"]
       Error signal: ("Request body read failed: " ++ read error printString)
     ]
     ProcessDictionary at: key put: read value

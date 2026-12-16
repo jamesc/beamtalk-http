@@ -37,9 +37,8 @@ Actor subclass: BenchWorker
     errs > 0 ifTrue: [File writeAll: self.errPath contents: "{errs} errors"]
 
   noteError: resp =>
-    (File exists: self.errPath ++ ".first") ifFalse: [
-      File writeAll: self.errPath ++ ".first" contents: (resp error printString)
-    ]
+    (File exists: self.errPath ++ ".first")
+      ifFalse: [File writeAll: self.errPath ++ ".first" contents: (resp error printString)]
 
   // Fresh connection per request: connect + request + close cost. Paced:
   // loopback only has ~16k ephemeral ports with tens of seconds of
