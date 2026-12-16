@@ -78,15 +78,13 @@ sealed typed Value subclass: HTTPResponse
   /// (HTTPResponse file: "test/fixtures/stream_file")
   ///   withStatus: 200
   /// ```
-  class file: path :: String -> HTTPResponse =>
-    self
-      file: path
-      offset: 0
-      length: #all
+  class file: path :: String -> HTTPResponse => self file: path offset: 0 length: #all
 
   /// `length` bytes at `offset` as the response body, or the rest of the
   /// file with `#all`.
-  class file: path :: String offset: offset :: Integer length: length :: Integer | Symbol -> HTTPResponse =>
+  class file: path :: String
+    offset: offset :: Integer
+    length: length :: Integer | Symbol -> HTTPResponse =>
     self new: #{#file => path, #fileOffset => offset, #fileLength => length}
 
   /// Upgrade the connection to WebSocket through `handlerClass`, a
@@ -127,13 +125,9 @@ sealed typed Value subclass: HTTPResponse
   /// json := resp bodyAsJson unwrap   // => a Dictionary or List
   /// ```
   bodyAsJson -> Result(JsonValue, Error) =>
-    (self.body isKindOf: String) ifTrue: [
-      Json parse: self.body
-    ] ifFalse: [
-      [
-        Error signal: "body is not UTF-8 text"
-      ] on: Error do: [:e | Result error: e]
-    ]
+    (self.body isKindOf: String)
+      ifTrue: [Json parse: self.body]
+      ifFalse: [[Error signal: "body is not UTF-8 text"] on: Error do: [:e | Result error: e]]
 
   /// Human-readable representation: "an HTTPResponse(200)".
   ///

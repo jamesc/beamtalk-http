@@ -20,18 +20,13 @@ typed Object subclass: QueryParser
     query =:= "" ifTrue: [^#{}]
     out := Dictionary new
     parts := (query split: "&") reject: [:part | part isEmpty]
-    parts
-      do: [:part |
-        idx := part indexOf: "="
-        key := self decodePart: (idx isNil ifTrue: [
-          part
-        ] ifFalse: [part take: idx - 1])
-        val := idx isNil ifTrue: [
-          "true"
-        ] ifFalse: [self decodePart: (part drop: idx)]
-        (key isNil or: [val isNil]) ifTrue: [^nil]
-        out := out at: key put: val
-      ]
+    parts do: [:part |
+      idx := part indexOf: "="
+      key := self decodePart: (idx isNil ifTrue: [part] ifFalse: [part take: idx - 1])
+      val := idx isNil ifTrue: ["true"] ifFalse: [self decodePart: (part drop: idx)]
+      (key isNil or: [val isNil]) ifTrue: [^nil]
+      out := out at: key put: val
+    ]
     out
 
   class decodePart: s :: String -> String | Nil =>
@@ -59,19 +54,19 @@ typed Object subclass: QueryParser
   class percentRun: s :: String -> Tuple(List(Integer), String) | Nil =>
     self percentRun: s into: #()
 
-  class percentRun: rest :: String into: bytes :: List(Integer) -> Tuple(List(Integer), String) | Nil =>
+  class percentRun: rest :: String
+    into: bytes :: List(Integer) -> Tuple(List(Integer), String) | Nil =>
     rest match: [
-      <<37:8, hi:8, lo:8, tail/binary>> -> self
-        percentGroup: hi
-        low: lo
-        tail: tail
-        into: bytes;
+      <<37:8, hi:8, lo:8, tail/binary>> -> self percentGroup: hi low: lo tail: tail into: bytes;
       _ -> bytes isEmpty ifTrue: [nil] ifFalse: [{bytes, rest}]
     ]
 
   /// One `%hl` group already split off: its decoded byte joins `bytes`
   /// and the run continues in `tail`; nil on a non-hex digit.
-  class percentGroup: hi :: Integer low: lo :: Integer tail: tail :: Binary into: bytes :: List(Integer) -> Tuple(List(Integer), String) | Nil =>
+  class percentGroup: hi :: Integer
+    low: lo :: Integer
+    tail: tail :: Binary
+    into: bytes :: List(Integer) -> Tuple(List(Integer), String) | Nil =>
     h := self hexValue: hi
     l := self hexValue: lo
     (h isNil or: [l isNil]) ifTrue: [^nil]

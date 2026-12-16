@@ -21,40 +21,28 @@
 Object subclass: HTTPTestServer
 
   /// Start the fixture server on an ephemeral port; `stop` it after.
-  class start -> HTTPServer =>
-    HTTPServer start: 0 handler: [:req | HTTPTestServer handle: req]
+  class start -> HTTPServer => HTTPServer start: 0 handler: [:req | HTTPTestServer handle: req]
 
   /// Answer one request to the endpoint its path names.
   class handle: req :: HTTPRequest -> HTTPResponse =>
     path := req path
     path match: [
       "/get" -> self json: #{"method" => "GET"};
-      "/post" -> self json: #{
-        "method" => "POST",
-        "body" => req body asStringUnchecked
-      };
-      "/put" -> self json: #{
-        "method" => "PUT",
-        "body" => req body asStringUnchecked
-      };
+      "/post" -> self json: #{"method" => "POST", "body" => req body asStringUnchecked};
+      "/put" -> self json: #{"method" => "PUT", "body" => req body asStringUnchecked};
       "/delete" -> self json: #{"method" => "DELETE"};
       "/json" -> self json: #{"type" => "json", "value" => 42};
       "/echo-headers" -> self json: (self headerMap: req headers);
-      "/large" -> HTTPResponse new: #{
-        #status => 200,
-        #body => ("x" repeat: 100000)
-      };
+      "/large" -> HTTPResponse new: #{#status => 200, #body => ("x" repeat: 100000)};
       _ -> self statusOrMissing: path
     ]
 
   /// `/status/:code` answers `code` with an empty body; any other path
   /// is a 404.
   class statusOrMissing: path :: String -> HTTPResponse =>
-    (path startsWith: "/status/") ifTrue: [
-      HTTPResponse new: #{#status => (path drop: 8) asInteger}
-    ] ifFalse: [
-      HTTPResponse new: #{#status => 404, #body => "no such endpoint"}
-    ]
+    (path startsWith: "/status/")
+      ifTrue: [HTTPResponse new: #{#status => (path drop: 8) asInteger}]
+      ifFalse: [HTTPResponse new: #{#status => 404, #body => "no such endpoint"}]
 
   /// Request header pairs as one object, a repeated name's values joined
   /// with ", " (as cowboy presented them).

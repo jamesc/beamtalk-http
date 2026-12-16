@@ -51,7 +51,9 @@ TestCase subclass: HTTPClientUtilsTest
     self assert: u host equals: "localhost"
     self assert: u port equals: 8080
     self assert: u path equals: "/api?q=1"
-    self assert: u asDictionary equals: (self assertOk: (HTTPClient parseUrl: "http://localhost:8080/api?q=1"))
+    self
+      assert: u asDictionary
+      equals: (self assertOk: (HTTPClient parseUrl: "http://localhost:8080/api?q=1"))
 
   testUrlPartsRejectsLikeParseUrl =>
     self deny: (HTTPClient urlParts: "ftp://example.com/file") isOk
@@ -93,24 +95,19 @@ TestCase subclass: HTTPClientUtilsTest
     self assert: (info at: #path) equals: "/search?"
 
   // ===== normaliseMethod: =====
-  testNormaliseLowercaseSymbol =>
-    self assert: (HTTPClient normaliseMethod: #get) equals: "GET"
+  testNormaliseLowercaseSymbol => self assert: (HTTPClient normaliseMethod: #get) equals: "GET"
 
-  testNormaliseUppercaseString =>
-    self assert: (HTTPClient normaliseMethod: "POST") equals: "POST"
+  testNormaliseUppercaseString => self assert: (HTTPClient normaliseMethod: "POST") equals: "POST"
 
-  testNormaliseLowercaseString =>
-    self assert: (HTTPClient normaliseMethod: "patch") equals: "PATCH"
+  testNormaliseLowercaseString => self assert: (HTTPClient normaliseMethod: "patch") equals: "PATCH"
 
-  testNormaliseUppercaseSymbol =>
-    self assert: (HTTPClient normaliseMethod: #PUT) equals: "PUT"
+  testNormaliseUppercaseSymbol => self assert: (HTTPClient normaliseMethod: #PUT) equals: "PUT"
 
   testNormaliseInvalidRaisesTypeError =>
     self should: [HTTPClient normaliseMethod: 42] raise: #type_error
 
   // ===== Option validators =====
-  testCheckOptionsAcceptsDictionary =>
-    self assert: (HTTPClient checkOptions: #{}) isNil
+  testCheckOptionsAcceptsDictionary => self assert: (HTTPClient checkOptions: #{}) isNil
 
   testCheckOptionsRejectsNonDictionary =>
     self should: [HTTPClient checkOptions: #()] raise: #type_error
@@ -119,26 +116,19 @@ TestCase subclass: HTTPClientUtilsTest
   testCheckOptionsRejectsUnknownKeys =>
     self should: [HTTPClient checkOptions: #{#timeotu => 5}] raise: #type_error
 
-  testCheckUrlAcceptsString =>
-    self assert: (HTTPClient checkUrl: "http://x/") equals: "http://x/"
+  testCheckUrlAcceptsString => self assert: (HTTPClient checkUrl: "http://x/") equals: "http://x/"
 
-  testCheckUrlRejectsNonString =>
-    self should: [HTTPClient checkUrl: 42] raise: #type_error
+  testCheckUrlRejectsNonString => self should: [HTTPClient checkUrl: 42] raise: #type_error
 
-  testCheckHeadersAcceptsList =>
-    self assert: (HTTPClient checkHeaders: #()) equals: #()
+  testCheckHeadersAcceptsList => self assert: (HTTPClient checkHeaders: #()) equals: #()
 
-  testCheckHeadersRejectsNonList =>
-    self should: [HTTPClient checkHeaders: "x"] raise: #type_error
+  testCheckHeadersRejectsNonList => self should: [HTTPClient checkHeaders: "x"] raise: #type_error
 
-  testCheckBodyAcceptsString =>
-    self assert: (HTTPClient checkBody: "hi") equals: "hi"
+  testCheckBodyAcceptsString => self assert: (HTTPClient checkBody: "hi") equals: "hi"
 
-  testCheckBodyRejectsNonString =>
-    self should: [HTTPClient checkBody: 42] raise: #type_error
+  testCheckBodyRejectsNonString => self should: [HTTPClient checkBody: 42] raise: #type_error
 
-  testCheckTimeoutAcceptsZero =>
-    self assert: (HTTPClient checkTimeout: 0) equals: 0
+  testCheckTimeoutAcceptsZero => self assert: (HTTPClient checkTimeout: 0) equals: 0
 
   // ===== remaining:from: — shared deadline =====
   testRemainingFreshStartKeepsBudget =>
@@ -149,8 +139,7 @@ TestCase subclass: HTTPClientUtilsTest
     start := HTTPClient nowMs - 5000
     self assert: (HTTPClient remaining: 1000 from: start) equals: 0
 
-  testCheckTimeoutRejectsNegative =>
-    self should: [HTTPClient checkTimeout: -1] raise: #type_error
+  testCheckTimeoutRejectsNegative => self should: [HTTPClient checkTimeout: -1] raise: #type_error
 
   testCheckTimeoutRejectsNonInteger =>
     self should: [HTTPClient checkTimeout: "fast"] raise: #type_error
@@ -186,15 +175,9 @@ TestCase subclass: HTTPClientUtilsTest
 
   testHeaderLinesRejectCrlf =>
     crlf := self assertOk: (Binary fromBytes: #(13, 10)) asString
-    self should: [
-      HTTPClient headerLines: #(#("x-ok", "a" ++ crlf ++ "Evil: 1"))
-    ] raise: #type_error
-    self should: [
-      HTTPClient headerLines: #(#("x" ++ crlf ++ "Evil: 1", "v"))
-    ] raise: #type_error
-    self should: [
-      HTTPClient headerLines: #((Binary fromBytes: #(13, 10)), "v")
-    ] raise: #type_error
+    self should: [HTTPClient headerLines: #(#("x-ok", "a" ++ crlf ++ "Evil: 1"))] raise: #type_error
+    self should: [HTTPClient headerLines: #(#("x" ++ crlf ++ "Evil: 1", "v"))] raise: #type_error
+    self should: [HTTPClient headerLines: #((Binary fromBytes: #(13, 10)), "v")] raise: #type_error
 
   // ===== tlsOptionsFor: (hermetic TLS shape, ex-build_gun_opts tests) =====
   testTlsOptionsVerifyPeer =>
@@ -244,13 +227,20 @@ TestCase subclass: HTTPClientUtilsTest
     // via a non-compliant server. (`verify_peer` is baked into
     // `tlsOptionsFor:`, so no local fixture-cert server can stand in
     // for a real fallback handshake.)
-    lsock := self assertOk: (MintHTTP1 bare: ((Erlang gen_tcp) listen: 0 with: #(#binary, {#packet, #raw}, {#active, false}, {#reuseaddr, true}, {#ip, {127, 0, 0, 1}})))
+    lsock := self
+      assertOk: (MintHTTP1
+        bare: ((Erlang gen_tcp)
+          listen: 0
+          with: #(
+            #binary,
+            {#packet, #raw},
+            {#active, false},
+            {#reuseaddr, true},
+            {#ip, {127, 0, 0, 1}}
+          )))
     {_addr, port} := self assertOk: (MintHTTP1 bare: ((Erlang inet) sockname: lsock))
     (Erlang gen_tcp) close: lsock
-    result := HTTPClient
-      connectTls: "127.0.0.1"
-      port: port
-      timeout: 2000
+    result := HTTPClient connectTls: "127.0.0.1" port: port timeout: 2000
     self deny: result isOk
     e := result error
     self assert: (e isKindOf: Error)
@@ -261,7 +251,9 @@ TestCase subclass: HTTPClientUtilsTest
     self assert: (HTTPClient resolveHost: "127.0.0.1" timeout: 5000) value equals: {127, 0, 0, 1}
 
   testResolveIpv6Literal =>
-    self assert: (HTTPClient resolveHost: "::1" timeout: 5000) value equals: {0, 0, 0, 0, 0, 0, 0, 1}
+    self
+      assert: (HTTPClient resolveHost: "::1" timeout: 5000) value
+      equals: {0, 0, 0, 0, 0, 0, 0, 1}
 
   testResolveLocalhost =>
     // Loopback resolves without touching the network.
@@ -273,12 +265,9 @@ TestCase subclass: HTTPClientUtilsTest
 
   testNormaliseMethodRejectsCrlf =>
     crlf := self assertOk: (Binary fromBytes: #(13, 10)) asString
-    self should: [
-      HTTPClient normaliseMethod: "GET" ++ crlf ++ "X-Evil: 1"
-    ] raise: #type_error
+    self should: [HTTPClient normaliseMethod: "GET" ++ crlf ++ "X-Evil: 1"] raise: #type_error
 
-  testHeaderHostBracketsIpv6 =>
-    self assert: (HTTPClient headerHost: "::1") equals: "[::1]"
+  testHeaderHostBracketsIpv6 => self assert: (HTTPClient headerHost: "::1") equals: "[::1]"
 
   testHeaderHostLeavesNamesAlone =>
     self assert: (HTTPClient headerHost: "example.com") equals: "example.com"
@@ -303,7 +292,12 @@ TestCase subclass: HTTPClientUtilsTest
 
   // ===== responseFrom:maxBodyBytes: =====
   sampleParts =>
-    #({#status, 0, 200}, {#headers, 0, #((MintHeader name: "content-type" value: "text/plain"))}, {#data, 0, (Binary fromBytes: #(104, 105))}, {#done, 0})
+    #(
+      {#status, 0, 200},
+      {#headers, 0, #((MintHeader name: "content-type" value: "text/plain"))},
+      {#data, 0, (Binary fromBytes: #(104, 105))},
+      {#done, 0}
+    )
 
   testResponseFromBuildsResponse =>
     resp := self assertOk: (HTTPClient responseFrom: self sampleParts maxBodyBytes: #unlimited)
@@ -313,18 +307,36 @@ TestCase subclass: HTTPClientUtilsTest
     self assert: (resp body class name) equals: #String
 
   testResponseFromTagsNonUtf8BodyBinary =>
-    parts := #({#status, 0, 200}, {#headers, 0, #()}, {#data, 0, (Binary fromBytes: #(255, 254, 253))}, {#done, 0})
+    parts := #(
+      {#status, 0, 200},
+      {#headers, 0, #()},
+      {#data, 0, (Binary fromBytes: #(255, 254, 253))},
+      {#done, 0}
+    )
     resp := self assertOk: (HTTPClient responseFrom: parts maxBodyBytes: #unlimited)
     self assert: (resp body class name) equals: #Binary
 
   testResponseFromSkipsInterimResponses =>
-    parts := #({#status, 0, 103}, {#headers, 0, #()}, {#status, 0, 200}, {#headers, 0, #()}, {#data, 0, (Binary fromBytes: #(104, 105))}, {#done, 0})
+    parts := #(
+      {#status, 0, 103},
+      {#headers, 0, #()},
+      {#status, 0, 200},
+      {#headers, 0, #()},
+      {#data, 0, (Binary fromBytes: #(104, 105))},
+      {#done, 0}
+    )
     resp := self assertOk: (HTTPClient responseFrom: parts maxBodyBytes: #unlimited)
     self assert: resp status equals: 200
     self assert: resp body equals: "hi"
 
   testResponseFromConcatenatesDataParts =>
-    parts := #({#status, 0, 200}, {#headers, 0, #()}, {#data, 0, (Binary fromBytes: #(104, 105))}, {#data, 0, (Binary fromBytes: #(33))}, {#done, 0})
+    parts := #(
+      {#status, 0, 200},
+      {#headers, 0, #()},
+      {#data, 0, (Binary fromBytes: #(104, 105))},
+      {#data, 0, (Binary fromBytes: #(33))},
+      {#done, 0}
+    )
     resp := self assertOk: (HTTPClient responseFrom: parts maxBodyBytes: #unlimited)
     self assert: resp body equals: "hi!"
 

@@ -53,5 +53,4 @@ sealed typed Value subclass: HTTPRoute
     self new: #{#method => "PATCH", #path => path, #handler => handler}
 
   /// Human-readable representation: "an HTTPRoute(GET /users/:id)".
-  printString -> String =>
-    "an HTTPRoute(" ++ self.method ++ " " ++ self.path ++ ")"
+  printString -> String => "an HTTPRoute(" ++ self.method ++ " " ++ self.path ++ ")"

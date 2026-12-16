@@ -12,7 +12,7 @@
 /// - `method`      — HTTP method as a String (e.g. "GET", "POST")
 /// - `path`        — Request path as a String (e.g. "/api/users")
 /// - `headers`     — Request headers as a List of [name, value] binary pairs
-/// - `body`        — Request body: a String when valid UTF-8, otherwise a Binary (empty for GET/DELETE)
+/// - `body` — Request body: a String when valid UTF-8, otherwise a Binary (empty for GET/DELETE)
 /// - `bodyBytes`   — The same body as raw bytes (a Binary): no UTF-8 check, so it
 ///                   skips the validation `body` pays on large bodies
 /// - `queryParams` — Query parameters as a Dictionary
@@ -149,22 +149,20 @@ sealed typed Value subclass: HTTPRequest
     ]
     hit isNil ifFalse: [^hit]
     read := ex readAll: HttpExchangeAdapter maxBodyBytes
-    read isError
-      ifTrue: [
-        // The 413 goes out here, before raising: the adapter sees a
-        // started exchange and passes the raise to the engine instead of
-        // sending a second response. The message is free-form — nothing
-        // matches on its text.
-        read error =:= #body_too_large
-          ifTrue: [
-            HttpExchangeAdapter send413: ex
-            Error signal: "request body exceeds the size limit"
-          ]
-        read error =:= #closed ifTrue: [
-          TransportError signal: "client closed connection during body read"
-        ]
-        Error signal: ("Request body read failed: " ++ read error printString)
+    read isError ifTrue: [
+      // The 413 goes out here, before raising: the adapter sees a
+      // started exchange and passes the raise to the engine instead of
+      // sending a second response. The message is free-form — nothing
+      // matches on its text.
+      read error =:= #body_too_large ifTrue: [
+        HttpExchangeAdapter send413: ex
+        Error signal: "request body exceeds the size limit"
       ]
+      read error =:= #closed ifTrue: [
+        TransportError signal: "client closed connection during body read"
+      ]
+      Error signal: ("Request body read failed: " ++ read error printString)
+    ]
     ProcessDictionary at: key put: read value
     read value
 
@@ -192,8 +190,4 @@ sealed typed Value subclass: HTTPRequest
   /// The fields convert explicitly (BT-4172): a hand-built request may
   /// hold binaries, which still render as Strings this way.
   printString -> String =>
-    "an HTTPRequest("
-      ++ self.method asStringUnchecked
-      ++ " "
-      ++ self.path asStringUnchecked
-      ++ ")"
+    "an HTTPRequest(" ++ self.method asStringUnchecked ++ " " ++ self.path asStringUnchecked ++ ")"

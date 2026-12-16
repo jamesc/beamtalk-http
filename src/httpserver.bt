@@ -100,10 +100,7 @@ typed Actor subclass: HTTPServer
   /// ]
   /// ```
   class start: port :: Integer handler: handler :: HTTPHandlerLike -> HTTPServer =>
-    self
-      start: port
-      handler: handler
-      options: #{}
+    self start: port handler: handler options: #{}
 
   /// Start an HTTP server with additional options. The handler is
   /// validated before the server starts: a block, an `HTTPRouter`, or
@@ -115,14 +112,17 @@ typed Actor subclass: HTTPServer
   /// - `opts` (HttpServerOptions) — the server options, one entry per key below.
   ///
   /// ## Options
-  /// - `#bind` (String, default `"127.0.0.1"`) — IP address to bind to; v4 dotted quads and IPv6 (with `::` compression).
+  /// - `#bind` (String, default `"127.0.0.1"`) — IP address to bind to; v4 dotted quads and IPv6
+  ///   (with `::` compression).
   ///
   /// ## Examples
   /// ```beamtalk
   /// srv := HTTPServer start: 0 handler: handler
   ///   options: #{ #bind => "0.0.0.0" }
   /// ```
-  class start: port :: Integer handler: handler :: HTTPHandlerLike options: opts :: HttpServerOptions -> HTTPServer =>
+  class start: port :: Integer
+    handler: handler :: HTTPHandlerLike
+    options: opts :: HttpServerOptions -> HTTPServer =>
     self checkHandler: handler
     self
       spawnWith: #{
@@ -157,24 +157,17 @@ typed Actor subclass: HTTPServer
         #ip => ip,
         #inet6 => inet6,
         #startupLog => false,
-        #handler => [:ex :: Exchange |
-          HttpExchangeAdapter
-            serve: ex
-            handler: h
-            kind: kind
-        ]
+        #handler => [:ex :: Exchange | HttpExchangeAdapter serve: ex handler: h kind: kind]
       }) unwrap
     self.server := srv
     info := srv listenerInfo unwrap
-    ((info isKindOf: Tuple) and: [info size =:= 2])
-      ifFalse: [
-        Error signal: "Buccaneer listenerInfo changed shape; update HTTPServer>>initialize"
-      ]
+    ((info isKindOf: Tuple) and: [info size =:= 2]) ifFalse: [
+      Error signal: "Buccaneer listenerInfo changed shape; update HTTPServer>>initialize"
+    ]
     port := info at: 2
-    (port isKindOf: Integer)
-      ifFalse: [
-        Error signal: "Buccaneer listenerInfo port is not an Integer; update HTTPServer>>initialize"
-      ]
+    (port isKindOf: Integer) ifFalse: [
+      Error signal: "Buccaneer listenerInfo port is not an Integer; update HTTPServer>>initialize"
+    ]
     self.actualPort := port
     nil
 
@@ -190,13 +183,10 @@ typed Actor subclass: HTTPServer
   port -> Integer => self.actualPort
 
   /// Human-readable representation: "an HTTPServer(port: 8080)".
-  printString -> String =>
-    "an HTTPServer(port: " ++ self.actualPort asString ++ ")"
+  printString -> String => "an HTTPServer(port: " ++ self.actualPort asString ++ ")"
 
   /// Stop the engine with the actor. Guarded: the engine may already be
   /// gone (crash, OOM-killer), and shutdown must not raise.
   terminate: _reason :: Object -> Nil =>
-    self.server isNil ifFalse: [
-      [self.server stop: 5000] on: Exception do: [:e | nil]
-    ]
+    self.server isNil ifFalse: [[self.server stop: 5000] on: Exception do: [:e | nil]]
     nil

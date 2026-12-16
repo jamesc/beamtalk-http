@@ -24,7 +24,5 @@ sealed typed Value subclass: WsEchoHandler
     self
 
   onClose: reason :: Object -> Object =>
-    (Ets exists: #wsUpgradeEvents) ifTrue: [
-      (Ets named: #wsUpgradeEvents) at: #close put: reason
-    ]
+    (Ets exists: #wsUpgradeEvents) ifTrue: [(Ets named: #wsUpgradeEvents) at: #close put: reason]
     {#closed, reason}

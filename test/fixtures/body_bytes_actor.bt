@@ -11,7 +11,4 @@ Actor subclass: BodyBytesActor
     // Count the byte list: a String-tagged Binary's `size` is graphemes.
     list := bytes toBytes
     sum := list inject: 0 into: [:a :b | a + b]
-    HTTPResponse new: #{
-      #status => 200,
-      #body => list size asString ++ ":" ++ sum asString
-    }
+    HTTPResponse new: #{#status => 200, #body => list size asString ++ ":" ++ sum asString}

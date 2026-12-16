@@ -9,6 +9,15 @@ time (BT-5812, BT-5874). No library behaviour change.
 
 ## Unreleased
 
+### HttpChunkWriter: `sendChunk:` and `finish` error type is `Object` (BT-6355)
+
+`sendChunk:` and `finish` now declare `Result(Nil, Object)`. They pass on
+buccaneer's `chunk:` result, whose error is the transport's own reason, not
+only a Symbol or String; the structured type checker rejects the old
+declaration. The values returned are unchanged. `startChunked:headers:`
+keeps `Result(Nil, Symbol | String)`: it maps every transport error to
+`#closed`.
+
 ### HTTPRequest bodyBytes: the raw body, no UTF-8 check (BT-4500)
 
 `HTTPRequest bodyBytes -> Binary` answers the request body as raw bytes.

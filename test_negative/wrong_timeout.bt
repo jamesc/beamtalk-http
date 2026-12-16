@@ -6,7 +6,4 @@
 Object subclass: WrongTimeout
 
   class run -> Object =>
-    HTTPClient
-      request: #get
-      url: "http://localhost"
-      options: #{#timeout => "5s"}
+    HTTPClient request: #get url: "http://localhost" options: #{#timeout => "5s"}

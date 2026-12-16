@@ -26,28 +26,28 @@ typed Value subclass: HttpChunkWriter
   /// or `Result error: #closed` when the client has gone (`#not_supported`
   /// without an exchange). Starting twice raises `AlreadySent`, as
   /// sending twice does.
-  startChunked: status :: Integer headers: hs :: List(List(String)) -> Result(Nil, Symbol | String) =>
+  startChunked: status :: Integer
+    headers: hs :: List(List(String)) -> Result(Nil, Symbol | String) =>
     ex := self.exchange
     ex isNil ifTrue: [^Result error: #not_supported]
-    [
-      ex sendChunked: status headers: (HttpExchangeAdapter responseHeaders: hs)
-    ] on: TransportError do: [:e | ^Result error: #closed]
+    [ex sendChunked: status headers: (HttpExchangeAdapter responseHeaders: hs)]
+      on: TransportError
+      do: [:e | ^Result error: #closed]
     Result ok: nil
 
   /// One chunk; an empty one ends the response. Answers
-  /// `Result ok: nil`, or `Result error: #closed` when the client has
-  /// gone (`#not_supported` without an exchange; a String message for
-  /// generic engine errors). Before `startChunked:headers:` this raises
+  /// `Result ok: nil`, or `Result error:` with the engine's reason:
+  /// `#closed` when the client has gone, `#not_supported` without an
+  /// exchange, otherwise the transport's own error. Before `startChunked:headers:` this raises
   /// `NotChunked`.
-  sendChunk: data :: Object -> Result(Nil, Symbol | String) =>
+  sendChunk: data :: Object -> Result(Nil, Object) =>
     ex := self.exchange
     ex isNil ifTrue: [^Result error: #not_supported]
     ex chunk: data
 
   /// End the response (the closing chunk). Answers `Result ok: nil`, or
-  /// `Result error: #closed` when the client has gone (`#not_supported`
-  /// without an exchange; a String message for generic engine errors).
-  finish -> Result(Nil, Symbol | String) =>
+  /// `Result error:` with the same reasons as `sendChunk:`.
+  finish -> Result(Nil, Object) =>
     ex := self.exchange
     ex isNil ifTrue: [^Result error: #not_supported]
     ex chunk: ""

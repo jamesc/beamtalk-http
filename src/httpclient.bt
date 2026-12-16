@@ -15,11 +15,7 @@ type RequestOptions = #{
 
 /// The `spawnWith:` config for a persistent client. A closed shape; see
 /// `## Options` below for one bullet per key.
-type ClientOptions = #{
-  ?#baseUrl => String,
-  ?#headers => List(List(String)),
-  ?#timeout => Integer
-}
+type ClientOptions = #{?#baseUrl => String, ?#headers => List(List(String)), ?#timeout => Integer}
 
 /// A live Mint connection the client threads through a request: HTTP/1.1
 /// or (over TLS with `h2` negotiated) HTTP/2.
@@ -67,8 +63,10 @@ type HTTPClientOutcome = Tuple(HTTPClientConn | Nil, Result(HTTPResponse, Except
 ///
 /// ## Options
 /// - `#baseUrl` (String, required) — prepended to every relative path.
-/// - `#headers` (List of [name, value] pairs, default `#()`) — the actor defaults, replacing per request with `get:headers:` and friends.
-/// - `#timeout` (Integer, default `30000`) — the actor defaults in milliseconds, replacing per request with `request:path:options:`.
+/// - `#headers` (List of [name, value] pairs, default `#()`) — the actor defaults, replacing per
+///   request with `get:headers:` and friends.
+/// - `#timeout` (Integer, default `30000`) — the actor defaults in milliseconds, replacing per
+///   request with `request:path:options:`.
 ///
 /// @see HTTPServer (for serving HTTP requests)
 /// @see HTTPResponse (for response objects returned by requests)
@@ -94,10 +92,7 @@ typed Actor subclass: HTTPClient
   /// resp status   // => 200
   /// ```
   class get: url :: String -> Result(HTTPResponse, Exception) =>
-    self
-      oneShot: #get
-      url: url
-      options: #{}
+    self oneShot: #get url: url options: #{}
 
   /// Perform a one-shot GET request with headers (class method).
   ///
@@ -105,11 +100,9 @@ typed Actor subclass: HTTPClient
   /// ```beamtalk
   /// resp := (HTTPClient get: "https://httpbin.org/get" headers: #(#("X-Custom", "value"))) unwrap
   /// ```
-  class get: url :: String headers: headers :: List(List(String)) -> Result(HTTPResponse, Exception) =>
-    self
-      oneShot: #get
-      url: url
-      options: #{#headers => headers}
+  class get: url :: String
+    headers: headers :: List(List(String)) -> Result(HTTPResponse, Exception) =>
+    self oneShot: #get url: url options: #{#headers => headers}
 
   /// Perform a one-shot POST request with body (class method).
   ///
@@ -119,17 +112,13 @@ typed Actor subclass: HTTPClient
   /// resp ok   // => true
   /// ```
   class post: url :: String body: body :: String -> Result(HTTPResponse, Exception) =>
-    self
-      oneShot: #post
-      url: url
-      options: #{#body => body}
+    self oneShot: #post url: url options: #{#body => body}
 
   /// Perform a one-shot POST request with headers and body (class method).
-  class post: url :: String headers: headers :: List(List(String)) body: body :: String -> Result(HTTPResponse, Exception) =>
-    self
-      oneShot: #post
-      url: url
-      options: #{#headers => headers, #body => body}
+  class post: url :: String
+    headers: headers :: List(List(String))
+    body: body :: String -> Result(HTTPResponse, Exception) =>
+    self oneShot: #post url: url options: #{#headers => headers, #body => body}
 
   /// Perform a one-shot PUT request with body (class method).
   ///
@@ -139,17 +128,13 @@ typed Actor subclass: HTTPClient
   /// resp ok   // => true
   /// ```
   class put: url :: String body: body :: String -> Result(HTTPResponse, Exception) =>
-    self
-      oneShot: #put
-      url: url
-      options: #{#body => body}
+    self oneShot: #put url: url options: #{#body => body}
 
   /// Perform a one-shot PUT request with headers and body (class method).
-  class put: url :: String headers: headers :: List(List(String)) body: body :: String -> Result(HTTPResponse, Exception) =>
-    self
-      oneShot: #put
-      url: url
-      options: #{#headers => headers, #body => body}
+  class put: url :: String
+    headers: headers :: List(List(String))
+    body: body :: String -> Result(HTTPResponse, Exception) =>
+    self oneShot: #put url: url options: #{#headers => headers, #body => body}
 
   /// Perform a one-shot DELETE request (class method).
   ///
@@ -159,17 +144,12 @@ typed Actor subclass: HTTPClient
   /// resp ok   // => true
   /// ```
   class delete: url :: String -> Result(HTTPResponse, Exception) =>
-    self
-      oneShot: #delete
-      url: url
-      options: #{}
+    self oneShot: #delete url: url options: #{}
 
   /// Perform a one-shot DELETE request with headers (class method).
-  class delete: url :: String headers: headers :: List(List(String)) -> Result(HTTPResponse, Exception) =>
-    self
-      oneShot: #delete
-      url: url
-      options: #{#headers => headers}
+  class delete: url :: String
+    headers: headers :: List(List(String)) -> Result(HTTPResponse, Exception) =>
+    self oneShot: #delete url: url options: #{#headers => headers}
 
   /// Perform a one-shot generic request (class method).
   ///
@@ -182,18 +162,18 @@ typed Actor subclass: HTTPClient
   /// - `#headers` (List of [name, value] pairs, default `#()`) — request headers.
   /// - `#body` (String, default empty) — request body.
   /// - `#timeout` (Integer, default `30000`) — timeout in milliseconds.
-  /// - `#maxBodyBytes` (Integer | `#unlimited`, default `unlimited`) — cap on the response body in bytes: larger bodies answer `Result error:` without being returned.
+  /// - `#maxBodyBytes` (Integer | `#unlimited`, default `unlimited`) — cap on the response body in
+  ///   bytes: larger bodies answer `Result error:` without being returned.
   ///
   /// ## Examples
   /// ```beamtalk
   /// resp := HTTPClient request: #patch url: "https://httpbin.org/patch"
   ///   options: #{#body => "{}", #timeout => 5000}
   /// ```
-  class request: method :: Symbol | String url: url :: String options: opts :: RequestOptions -> Result(HTTPResponse, Exception) =>
-    self
-      oneShot: method
-      url: url
-      options: opts
+  class request: method :: Symbol | String
+    url: url :: String
+    options: opts :: RequestOptions -> Result(HTTPResponse, Exception) =>
+    self oneShot: method url: url options: opts
 
   // ===== Connection core (class-side) =====
 
@@ -202,12 +182,10 @@ typed Actor subclass: HTTPClient
 
   /// One request over a fresh connection: connect, transact, close the
   /// connection, and answer the Result.
-  class oneShot: method :: Symbol | String url: url :: String options: opts :: RequestOptions -> Result(HTTPResponse, Exception) =>
-    done := self
-      transact: nil
-      method: method
-      url: url
-      options: opts
+  class oneShot: method :: Symbol | String
+    url: url :: String
+    options: opts :: RequestOptions -> Result(HTTPResponse, Exception) =>
+    done := self transact: nil method: method url: url options: opts
     {conn, outcome} := done
     conn isNil ifFalse: [conn close]
     outcome
@@ -223,50 +201,44 @@ typed Actor subclass: HTTPClient
   /// a bad URL sends nothing, and an over-cap body completed streaming
   /// without transport trouble — either way there is nothing to recover
   /// from, so no retry.
-  class transact: conn :: HTTPClientConn | Nil method: method :: Symbol | String url: url :: String options: opts :: RequestOptions -> HTTPClientOutcome =>
+  class transact: conn :: HTTPClientConn | Nil
+    method: method :: Symbol | String
+    url: url :: String
+    options: opts :: RequestOptions -> HTTPClientOutcome =>
     self checkOptions: opts
     upper := self normaliseMethod: method
     checkedUrl := self checkUrl: url
     headers := self checkHeaders: (opts at: #headers ifAbsent: [#()])
     body := self checkBody: (opts at: #body ifAbsent: [""])
     t := self checkTimeout: (opts at: #timeout ifAbsent: [self defaultTimeout])
-    cap := self checkMaxBodyBytes: (opts at: #maxBodyBytes ifAbsent: [
-      #unlimited
-    ])
+    cap := self checkMaxBodyBytes: (opts at: #maxBodyBytes ifAbsent: [#unlimited])
     start := self nowMs
     parsed := self urlParts: checkedUrl
     parsed isError ifTrue: [^{conn, Result error: parsed error}]
     info := parsed value
-    live := conn
-      ifNil: [
-        made := self
-          connect: info scheme
-          host: info host
-          port: info port
-          timeout: (self remaining: t from: start)
-        made isError ifTrue: [^{nil, Result error: made error}]
-        made value
-      ]
+    live := conn ifNil: [
+      made := self
+        connect: info scheme
+        host: info host
+        port: info port
+        timeout: (self remaining: t from: start)
+      made isError ifTrue: [^{nil, Result error: made error}]
+      made value
+    ]
     lines := self headerLines: headers
-    sent := live
-      request: upper
-      target: info path
-      headers: lines
-      body: body
-    sent isError
-      ifTrue: [
-        live close
-        ^{nil, self transportError: "Request failed" reason: sent error}
-      ]
+    sent := live request: upper target: info path headers: lines body: body
+    sent isError ifTrue: [
+      live close
+      ^{nil, self transportError: "Request failed" reason: sent error}
+    ]
     // Mint's `request:...` answers `{conn, ref}`.
     {sentConn, ref} := sent value
     live2 := self connOf: sentConn
     got := live2 stream: ref timeout: (self remaining: t from: start)
-    got isError
-      ifTrue: [
-        live2 close
-        ^{nil, self transportError: "Request failed" reason: got error}
-      ]
+    got isError ifTrue: [
+      live2 close
+      ^{nil, self transportError: "Request failed" reason: got error}
+    ]
     // Mint's `stream:timeout:` answers `{conn, parts}`.
     {streamedConn, parts} := got value
     conn2 := self connOf: streamedConn
@@ -288,59 +260,42 @@ typed Actor subclass: HTTPClient
   /// every data part. The body answers a String when it is valid UTF-8,
   /// else a Binary (tagged via `Binary>>asString`, straight from the
   /// stdlib — no native helper).
-  class responseFrom: parts :: List(Tuple) maxBodyBytes: cap :: Integer | Symbol -> Result(HTTPResponse, Exception) =>
+  class responseFrom: parts :: List(Tuple)
+    maxBodyBytes: cap :: Integer | Symbol -> Result(HTTPResponse, Exception) =>
     status :: Integer | Nil := nil
     pairs :: List(List(String | Binary)) := #()
     body := Binary fromBytes: #()
-    parts
-      do: [:part |
-        // Mint parts: `{#status, ref, code}`, `{#headers, ref,
-        // headers}`, `{#data, ref, bytes}` and `{#done, ref}`.
-        tag := part at: 1
-        known := ((tag =:= #status) or: [
-          tag =:= #headers
-        ]) or: [(tag =:= #data) or: [tag =:= #done]]
-        known ifFalse: [
-          ^self httpError: "Request failed (unknown response part)"
-        ]
-        tag =:= #status ifTrue: [status := part at: 3]
-        tag =:= #headers
-          ifTrue: [
-            headers := part at: 3
-            pairs := headers collect: [:h | #(h name, h value)]
-          ]
-        tag =:= #data ifTrue: [body := body concat: (part at: 3)]
+    parts do: [:part |
+      // Mint parts: `{#status, ref, code}`, `{#headers, ref,
+      // headers}`, `{#data, ref, bytes}` and `{#done, ref}`.
+      tag := part at: 1
+      known := ((tag =:= #status) or: [tag =:= #headers]) or: [(tag =:= #data) or: [tag =:= #done]]
+      known ifFalse: [^self httpError: "Request failed (unknown response part)"]
+      tag =:= #status ifTrue: [status := part at: 3]
+      tag =:= #headers ifTrue: [
+        headers := part at: 3
+        pairs := headers collect: [:h | #(h name, h value)]
       ]
-    status isNil ifTrue: [
-      ^self httpError: "Request failed (no response status)"
+      tag =:= #data ifTrue: [body := body concat: (part at: 3)]
     ]
+    status isNil ifTrue: [^self httpError: "Request failed (no response status)"]
     (cap isKindOf: Integer) ifTrue: [
       body size > cap ifTrue: [^self httpError: "Response body exceeded limit"]
     ]
     converted := body asString
     tagged := converted isError ifTrue: [body] ifFalse: [converted value]
-    Result ok: (HTTPResponse new: #{
-      #status => status,
-      #headers => pairs,
-      #body => tagged
-    })
+    Result ok: (HTTPResponse new: #{#status => status, #headers => pairs, #body => tagged})
 
   // ===== Connect =====
 
   /// Connect for `scheme` (`"http"` or `"https"`). Answers `Result ok:`
   /// the Mint connection value, or `Result error:` the failure.
-  class connect: scheme :: String host: host :: String port: port :: Integer timeout: ms :: Integer -> Result(HTTPClientConn, Exception) =>
-    scheme =:= "https"
-      ifTrue: [
-        ^self
-          connectTls: host
-          port: port
-          timeout: ms
-      ]
-    self
-      connectPlain: host
-      port: port
-      timeout: ms
+  class connect: scheme :: String
+    host: host :: String
+    port: port :: Integer
+    timeout: ms :: Integer -> Result(HTTPClientConn, Exception) =>
+    scheme =:= "https" ifTrue: [^self connectTls: host port: port timeout: ms]
+    self connectPlain: host port: port timeout: ms
 
   /// Resolve a host to a connect address tuple: IP literals (v4 and v6)
   /// parse directly, DNS names try IPv4 then IPv6 (`MintHTTP1>>resolve:`
@@ -353,27 +308,19 @@ typed Actor subclass: HTTPClient
     literal := MintHTTP1 bare: ((Erlang inet) parse_address: (host asCharlist))
     literal isOk ifTrue: [^Result ok: literal value]
     start := self nowMs
-    v4 := MintHTTP1
-      bare: ((Erlang inet)
-        getaddr: (host asCharlist)
-        with: #inet
-        with: ms)
+    v4 := MintHTTP1 bare: ((Erlang inet) getaddr: (host asCharlist) with: #inet with: ms)
     v4 isOk ifTrue: [^Result ok: v4 value]
     left := ms - (self nowMs - start)
     left < 0 ifTrue: [left := 0]
-    v6 := MintHTTP1
-      bare: ((Erlang inet)
-        getaddr: (host asCharlist)
-        with: #inet6
-        with: left)
-    v6 isError ifTrue: [
-      ^self transportError: "Could not open connection" reason: v6 error
-    ]
+    v6 := MintHTTP1 bare: ((Erlang inet) getaddr: (host asCharlist) with: #inet6 with: left)
+    v6 isError ifTrue: [^self transportError: "Could not open connection" reason: v6 error]
     Result ok: v6 value
 
   /// Plain-TCP connect with literal-first resolution. Answers `Result
   /// ok:` the `MintHTTP1` connection value, or `Result error:` the failure.
-  class connectPlain: host :: String port: port :: Integer timeout: ms :: Integer -> Result(HTTPClientConn, Exception) =>
+  class connectPlain: host :: String
+    port: port :: Integer
+    timeout: ms :: Integer -> Result(HTTPClientConn, Exception) =>
     start := self nowMs
     ip := self resolveHost: host timeout: ms
     ip isError ifTrue: [^Result error: ip error]
@@ -382,9 +329,7 @@ typed Actor subclass: HTTPClient
       port: port
       opts: #(#binary, {#packet, #raw}, {#active, false})
       timeout: (self remaining: ms from: start)
-    sock isError ifTrue: [
-      ^self transportError: "Could not open connection" reason: sock error
-    ]
+    sock isError ifTrue: [^self transportError: "Could not open connection" reason: sock error]
     Result
       ok: (MintHTTP1
         socket: sock value
@@ -411,7 +356,9 @@ typed Actor subclass: HTTPClient
   /// The negotiated protocol picks the connection: `h2` runs the
   /// `MintHTTP2` handshake, anything else (including no negotiation, a
   /// server without ALPN) wraps as `MintHTTP1`.
-  class connectTls: host :: String port: port :: Integer timeout: ms :: Integer -> Result(HTTPClientConn, Exception) =>
+  class connectTls: host :: String
+    port: port :: Integer
+    timeout: ms :: Integer -> Result(HTTPClientConn, Exception) =>
     start := self nowMs
     started := MintHTTP1 bare: ((Erlang application) ensure_all_started: #ssl)
     started isError ifTrue: [
@@ -424,19 +371,12 @@ typed Actor subclass: HTTPClient
       port: port
       opts: (self tlsOptionsFor: host)
       timeout: (self remaining: ms from: start)
-    sock isError ifTrue: [
-      ^self transportError: "Could not open connection" reason: sock error
-    ]
+    sock isError ifTrue: [^self transportError: "Could not open connection" reason: sock error]
     neg := MintHTTP1 bare: ((Erlang ssl) negotiated_protocol: (sock value) handle)
     negotiated := neg isOk ifTrue: [neg value] ifFalse: [nil]
-    negotiated =:= (Binary fromIolist: "h2")
-      ifTrue: [
-        ^self
-          connectH2: (sock value)
-          host: host
-          port: port
-          timeout: (self remaining: ms from: start)
-      ]
+    negotiated =:= (Binary fromIolist: "h2") ifTrue: [
+      ^self connectH2: (sock value) host: host port: port timeout: (self remaining: ms from: start)
+    ]
     // Anything else (including no negotiation, a server without ALPN)
     // goes through `MintHTTP1 connectTlsOn:` (BT-4551), which answers
     // HTTP/1.1 or a mismatch error for a protocol we never offered —
@@ -446,26 +386,26 @@ typed Actor subclass: HTTPClient
       host: (self headerHost: host)
       port: port
       options: #{#timeout => ms, #alpn => #("http/1.1")}
-    built isError ifTrue: [
-      ^self transportError: "Could not open connection" reason: built error
-    ]
+    built isError ifTrue: [^self transportError: "Could not open connection" reason: built error]
     Result ok: built value
 
   /// Wrap a negotiated-`h2` socket via `MintHTTP2>>connectTlsOn:`
   /// (BT-4551 — the hand-built value plus `open:` is that
   /// constructor's job now). Closes the socket and answers `Result
   /// error:` when the handshake fails.
-  class connectH2: sock :: MintTlsSocket host: host :: String port: port :: Integer timeout: ms :: Integer -> Result(HTTPClientConn, Exception) =>
+  class connectH2: sock :: MintTlsSocket
+    host: host :: String
+    port: port :: Integer
+    timeout: ms :: Integer -> Result(HTTPClientConn, Exception) =>
     opened := MintHTTP2
       connectTlsOn: sock
       host: (self headerHost: host)
       port: port
       options: #{#timeout => ms}
-    opened isError
-      ifTrue: [
-        sock close
-        ^self transportError: "Could not open connection" reason: opened error
-      ]
+    opened isError ifTrue: [
+      sock close
+      ^self transportError: "Could not open connection" reason: opened error
+    ]
     Result ok: opened value
 
   /// The TLS options for an `https` host: `verify_peer` against the
@@ -496,11 +436,7 @@ typed Actor subclass: HTTPClient
 
   /// Raise a `type_error` for a bad client argument.
   class typeError: sel :: Symbol hint: hint :: String -> Never =>
-    Exception
-      signalKind: #type_error
-      class: #HTTPClient
-      selector: sel
-      hint: hint
+    Exception signalKind: #type_error class: #HTTPClient selector: sel hint: hint
 
   /// Answer a failed Result holding an `Error` value with `hint` (the
   /// value form of `Error signal:`, for transport failures that are
@@ -512,9 +448,7 @@ typed Actor subclass: HTTPClient
   /// Answer a failed Result for a transport failure, appending the
   /// underlying reason to the hint as gun's errors did.
   class transportError: hint :: String reason: reason :: Object -> Result(Never, Exception) =>
-    text := (reason isKindOf: String) ifTrue: [
-      reason
-    ] ifFalse: [reason printString]
+    text := (reason isKindOf: String) ifTrue: [reason] ifFalse: [reason printString]
     self httpError: (hint ++ " (" ++ text ++ ")")
 
   /// The request method as an uppercase String (`#get` or `"get"` to
@@ -527,9 +461,7 @@ typed Actor subclass: HTTPClient
       ifFalse: [
         (method isKindOf: String)
           ifTrue: [method uppercase]
-          ifFalse: [
-            self typeError: #request:url:options: hint: "Method must be a Symbol or String"
-          ]
+          ifFalse: [self typeError: #request:url:options: hint: "Method must be a Symbol or String"]
       ]
     (self hasCrlf: upper) ifTrue: [
       self typeError: #request:url:options: hint: "Method must not contain CR or LF"
@@ -546,10 +478,11 @@ typed Actor subclass: HTTPClient
     ]
     known := #(#headers, #body, #timeout, #maxBodyBytes)
     bad := (opts keys) reject: [:key | known includes: key]
-    bad isEmpty
-      ifFalse: [
-        self typeError: #request:url:options: hint: ("Unknown request options; got: " ++ bad printString)
-      ]
+    bad isEmpty ifFalse: [
+      self
+        typeError: #request:url:options:
+        hint: ("Unknown request options; got: " ++ bad printString)
+    ]
     nil
 
   /// Check a URL (or base URL / path part) is a String. Answers it.
@@ -593,7 +526,9 @@ typed Actor subclass: HTTPClient
 
   /// Raise the `checkMaxBodyBytes:` `type_error`.
   class badMaxBodyBytes -> Never =>
-    self typeError: #request:url:options: hint: "Options.maxBodyBytes must be unlimited or a non-negative Integer"
+    self
+      typeError: #request:url:options:
+      hint: "Options.maxBodyBytes must be unlimited or a non-negative Integer"
 
   /// Render header pairs as `"name: value"` lines for Mint. Each pair is
   /// a two-element List (or Tuple) of Strings (or Binaries, rendered
@@ -601,21 +536,18 @@ typed Actor subclass: HTTPClient
   /// Names and values must not contain CR or LF bytes: Mint splices
   /// lines verbatim, so a smuggled CRLF would split the request.
   class headerLines: headers :: List(Object) -> List(String) =>
-    headers
-      collect: [:pair |
-        fields := self headerFields: pair
-        name := self headerField: (fields at: 1) of: pair
-        value := self headerField: (fields at: 2) of: pair
-        (self hasCrlf: name)
-          ifTrue: [
-            self typeError: #request:url:options: hint: "Header names must not contain CR or LF"
-          ]
-        (self hasCrlf: value)
-          ifTrue: [
-            self typeError: #request:url:options: hint: "Header values must not contain CR or LF"
-          ]
-        (self headerText: name) ++ ": " ++ (self headerText: value)
+    headers collect: [:pair |
+      fields := self headerFields: pair
+      name := self headerField: (fields at: 1) of: pair
+      value := self headerField: (fields at: 2) of: pair
+      (self hasCrlf: name) ifTrue: [
+        self typeError: #request:url:options: hint: "Header names must not contain CR or LF"
       ]
+      (self hasCrlf: value) ifTrue: [
+        self typeError: #request:url:options: hint: "Header values must not contain CR or LF"
+      ]
+      (self headerText: name) ++ ": " ++ (self headerText: value)
+    ]
 
   /// A header pair's two elements: `pair` must be a two-element List
   /// or Tuple, else this raises a `type_error`.
@@ -637,7 +569,9 @@ typed Actor subclass: HTTPClient
 
   /// Raise the `headerLines:` `type_error` for a malformed `pair`.
   class badHeaderPair: pair :: Object -> Never =>
-    self typeError: #request:url:options: hint: ("Headers must be a List of [Name, Value] pairs; got: " ++ pair printString)
+    self
+      typeError: #request:url:options:
+      hint: ("Headers must be a List of [Name, Value] pairs; got: " ++ pair printString)
 
   /// Whether text carries a CR or LF byte (13 or 10).
   class hasCrlf: text :: Binary -> Boolean =>
@@ -671,39 +605,25 @@ typed Actor subclass: HTTPClient
     (raw isKindOf: Dictionary) ifFalse: [^self httpError: "Invalid URL"]
     // Wire values arrive as Binaries (BT-4173); text parts become
     // Strings here so scheme/host/path compare and concatenate below.
-    scheme := self textOf: (raw at: #scheme ifAbsent: [
-      ^self httpError: "Invalid URL"
-    ])
+    scheme := self textOf: (raw at: #scheme ifAbsent: [^self httpError: "Invalid URL"])
     scheme isNil ifTrue: [^self httpError: "Invalid URL"]
-    ((scheme =:= "http") or: [
-      scheme =:= "https"
-    ]) ifFalse: [^self httpError: "Invalid URL"]
-    host := self textOf: (raw at: #host ifAbsent: [
-      ^self httpError: "Invalid URL"
-    ])
+    ((scheme =:= "http") or: [scheme =:= "https"]) ifFalse: [^self httpError: "Invalid URL"]
+    host := self textOf: (raw at: #host ifAbsent: [^self httpError: "Invalid URL"])
     host isNil ifTrue: [^self httpError: "Invalid URL"]
     host isEmpty ifTrue: [^self httpError: "Invalid URL"]
-    port := raw at: #port ifAbsent: [
-      scheme =:= "https" ifTrue: [443] ifFalse: [80]
-    ]
+    port := raw at: #port ifAbsent: [scheme =:= "https" ifTrue: [443] ifFalse: [80]]
     // `uri_string` answers an Integer port; anything else is no URL.
     (port isKindOf: Integer) ifFalse: [^self httpError: "Invalid URL"]
     path := self textOf: (raw at: #path ifAbsent: [""])
     path isNil ifTrue: [^self httpError: "Invalid URL"]
     path isEmpty ifTrue: [path := "/"]
     query := raw at: #query ifAbsent: [nil]
-    query isNil
-      ifFalse: [
-        text := self textOf: query
-        text isNil ifTrue: [^self httpError: "Invalid URL"]
-        path := path ++ "?" ++ text
-      ]
-    Result
-      ok: (HTTPClientUrl
-        scheme: scheme
-        host: host
-        port: port
-        path: path)
+    query isNil ifFalse: [
+      text := self textOf: query
+      text isNil ifTrue: [^self httpError: "Invalid URL"]
+      path := path ++ "?" ++ text
+    ]
+    Result ok: (HTTPClientUrl scheme: scheme host: host port: port path: path)
 
   /// Wire bytes as text: a String stays itself, a Binary decodes when it
   /// is valid UTF-8, anything else answers nil (the caller reports an
@@ -748,19 +668,13 @@ typed Actor subclass: HTTPClient
   /// ```
   get: path :: String -> Result(HTTPResponse, Exception) =>
     url := (HTTPClient checkUrl: self.baseUrl) ++ (HTTPClient checkUrl: path)
-    self
-      withConn: #get
-      url: url
-      options: #{#headers => self.headers, #timeout => self.timeout}
+    self withConn: #get url: url options: #{#headers => self.headers, #timeout => self.timeout}
 
   /// Perform a GET request with explicit headers, replacing the actor
   /// defaults for this request (as `#headers` in `request:path:options:`).
   get: path :: String headers: headers :: List(List(String)) -> Result(HTTPResponse, Exception) =>
     url := (HTTPClient checkUrl: self.baseUrl) ++ (HTTPClient checkUrl: path)
-    self
-      withConn: #get
-      url: url
-      options: #{#headers => headers, #timeout => self.timeout}
+    self withConn: #get url: url options: #{#headers => headers, #timeout => self.timeout}
 
   /// Perform a POST request using the stored base URL and default options.
   ///
@@ -774,15 +688,13 @@ typed Actor subclass: HTTPClient
     self
       withConn: #post
       url: url
-      options: #{
-        #headers => self.headers,
-        #timeout => self.timeout,
-        #body => body
-      }
+      options: #{#headers => self.headers, #timeout => self.timeout, #body => body}
 
   /// Perform a POST request with explicit headers (replacing the actor
   /// defaults) and body.
-  post: path :: String headers: headers :: List(List(String)) body: body :: String -> Result(HTTPResponse, Exception) =>
+  post: path :: String
+    headers: headers :: List(List(String))
+    body: body :: String -> Result(HTTPResponse, Exception) =>
     url := (HTTPClient checkUrl: self.baseUrl) ++ (HTTPClient checkUrl: path)
     self
       withConn: #post
@@ -801,15 +713,13 @@ typed Actor subclass: HTTPClient
     self
       withConn: #put
       url: url
-      options: #{
-        #headers => self.headers,
-        #timeout => self.timeout,
-        #body => body
-      }
+      options: #{#headers => self.headers, #timeout => self.timeout, #body => body}
 
   /// Perform a PUT request with explicit headers (replacing the actor
   /// defaults) and body.
-  put: path :: String headers: headers :: List(List(String)) body: body :: String -> Result(HTTPResponse, Exception) =>
+  put: path :: String
+    headers: headers :: List(List(String))
+    body: body :: String -> Result(HTTPResponse, Exception) =>
     url := (HTTPClient checkUrl: self.baseUrl) ++ (HTTPClient checkUrl: path)
     self
       withConn: #put
@@ -825,26 +735,22 @@ typed Actor subclass: HTTPClient
   /// ```
   delete: path :: String -> Result(HTTPResponse, Exception) =>
     url := (HTTPClient checkUrl: self.baseUrl) ++ (HTTPClient checkUrl: path)
-    self
-      withConn: #delete
-      url: url
-      options: #{#headers => self.headers, #timeout => self.timeout}
+    self withConn: #delete url: url options: #{#headers => self.headers, #timeout => self.timeout}
 
   /// Perform a DELETE request with explicit headers, replacing the actor
   /// defaults for this request.
-  delete: path :: String headers: headers :: List(List(String)) -> Result(HTTPResponse, Exception) =>
+  delete: path :: String
+    headers: headers :: List(List(String)) -> Result(HTTPResponse, Exception) =>
     url := (HTTPClient checkUrl: self.baseUrl) ++ (HTTPClient checkUrl: path)
-    self
-      withConn: #delete
-      url: url
-      options: #{#headers => headers, #timeout => self.timeout}
+    self withConn: #delete url: url options: #{#headers => headers, #timeout => self.timeout}
 
   /// Perform a generic request using the stored base URL.
   ///
   /// ## Arguments
   /// - `method` (Symbol | String) — the HTTP method (`#patch` or `"PATCH"`).
   /// - `path` (String) — the relative path; the stored base URL is prepended.
-  /// - `opts` (RequestOptions) — the request options, merged over the actor defaults (`#headers`, `#timeout`).
+  /// - `opts` (RequestOptions) — the request options, merged over the actor defaults (`#headers`,
+  ///   `#timeout`).
   ///
   /// ## Options
   /// The same request options as the class-side `request:url:options:`; see
@@ -855,15 +761,14 @@ typed Actor subclass: HTTPClient
   /// resp := client request: #patch path: "/patch" options: #{#body => "{}"}
   /// resp ok   // => true
   /// ```
-  request: method :: Symbol | String path: path :: String options: opts :: RequestOptions -> Result(HTTPResponse, Exception) =>
+  request: method :: Symbol | String
+    path: path :: String
+    options: opts :: RequestOptions -> Result(HTTPResponse, Exception) =>
     url := (HTTPClient checkUrl: self.baseUrl) ++ (HTTPClient checkUrl: path)
     HTTPClient checkOptions: opts
     defaults := #{#headers => self.headers, #timeout => self.timeout}
     merged :: RequestOptions := defaults merge: opts
-    self
-      withConn: method
-      url: url
-      options: merged
+    self withConn: method url: url options: merged
 
   /// Run one request over the persistent connection, reconnecting when the
   /// stored connection died. A reused connection that drops mid-request
@@ -871,36 +776,26 @@ typed Actor subclass: HTTPClient
   /// connection — but only for idempotent methods: resubmitting a POST
   /// or PATCH could apply the body twice. Answers the Result, storing
   /// the live connection (or nil) for the next request.
-  withConn: method :: Symbol | String url: url :: String options: opts :: RequestOptions -> Result(HTTPResponse, Exception) =>
+  withConn: method :: Symbol | String
+    url: url :: String
+    options: opts :: RequestOptions -> Result(HTTPResponse, Exception) =>
     start := HTTPClient nowMs
     live := HTTPClient liveConn: self.conn
     self.conn := live
-    done := HTTPClient
-      transact: live
-      method: method
-      url: url
-      options: opts
+    done := HTTPClient transact: live method: method url: url options: opts
     self.conn := done at: 1
     result := done at: 2
     result isOk ifTrue: [^result]
     // Retry only a genuinely reused connection that died on the wire:
     // transact answers nil for the connection on transport failures,
     // and keeps it on caller-side failures (bad URL, over-cap body).
-    retryable := (live isNil not and: [
-      (done at: 1) isNil
-    ]) and: [HTTPClient idempotent: method]
+    retryable := (live isNil not and: [(done at: 1) isNil]) and: [HTTPClient idempotent: method]
     retryable ifFalse: [^result]
     // The retry draws from the same deadline: whatever the first
     // attempt spent is gone, so a retried request stays bounded by
     // the caller's `#timeout` instead of starting a fresh clock.
     t := HTTPClient checkTimeout: (opts at: #timeout ifAbsent: [self.timeout])
-    retryOpts :: RequestOptions := opts merge: #{
-      #timeout => (HTTPClient remaining: t from: start)
-    }
-    retry := HTTPClient
-      transact: nil
-      method: method
-      url: url
-      options: retryOpts
+    retryOpts :: RequestOptions := opts merge: #{#timeout => (HTTPClient remaining: t from: start)}
+    retry := HTTPClient transact: nil method: method url: url options: retryOpts
     self.conn := retry at: 1
     retry at: 2

@@ -115,16 +115,12 @@ TestCase subclass: WebSocketAdapterTest
 
   testHandleEnforcesOwner =>
     bad := WebSocketHandle for: ((Erlang erlang) whereis: #init)
-    self assert: ([
-      bad sendText: "x"
-    ] on: Error do: [:e | e reason]) equals: #not_owner
-    self assert: ([
-      bad sendBinary: (Binary fromBytes: #(1))
-    ] on: Error do: [:e | e reason]) equals: #not_owner
+    self assert: ([bad sendText: "x"] on: Error do: [:e | e reason]) equals: #not_owner
+    self
+      assert: ([bad sendBinary: (Binary fromBytes: #(1))] on: Error do: [:e | e reason])
+      equals: #not_owner
     self assert: ([bad close] on: Error do: [:e | e reason]) equals: #not_owner
-    self assert: ([
-      bad close: 1000
-    ] on: Error do: [:e | e reason]) equals: #not_owner
+    self assert: ([bad close: 1000] on: Error do: [:e | e reason]) equals: #not_owner
 
   testUpgradeResponseCarriesHandler =>
     resp := HTTPResponse upgradeWebSocket: WsEchoHandler

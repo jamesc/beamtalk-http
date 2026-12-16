@@ -25,9 +25,4 @@ sealed typed Value subclass: HTTPClientUrl
 
   /// The parts as `HTTPClient parseUrl:` answers them.
   asDictionary -> Dictionary(Symbol, Object) =>
-    #{
-      #scheme => self.scheme,
-      #host => self.host,
-      #port => self.port,
-      #path => self.path
-    }
+    #{#scheme => self.scheme, #host => self.host, #port => self.port, #path => self.path}

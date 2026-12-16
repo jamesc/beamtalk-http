@@ -21,7 +21,7 @@ typed Value subclass: RequestLogger
   call: request :: HTTPRequest next: next :: Block(HTTPRequest, HTTPResponse) -> HTTPResponse =>
     response := next value: request
     // BT-4172: convert explicitly — the fields arrive as binaries.
-    Logger info: request method asStringUnchecked ++ " " ++ request path asStringUnchecked metadata: #{
-      "status" => response status
-    }
+    Logger
+      info: request method asStringUnchecked ++ " " ++ request path asStringUnchecked
+      metadata: #{"status" => response status}
     response
