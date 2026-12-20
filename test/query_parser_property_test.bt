@@ -1,0 +1,58 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// QueryParser laws (ADR 0163, phase 5), following cowboy's `parse_qs`
+/// semantics: decoding inverts percent-encoding, `+` is a space, empty
+/// segments are skipped, a bare key is `"true"`, and a part that is not
+/// valid UTF-8 answers nil. Pull requests run the default 100 cases from
+/// the fixed seed.
+TestCase subclass: QueryParserPropertyTest
+
+  /// Encoding a set of parameters and parsing it back answers them, with
+  /// `%20` or `+` for a space and any run of `&` between pairs.
+  testParseInvertsEncoding =>
+    self
+      forAll: HTTPArbitrary queryAndParams
+      check: [:case |
+        {query, params} := case
+        self assert: (QueryParser parse: query) equals: params
+      ]
+
+  /// `parse:` never raises: it answers a Dictionary, or nil.
+  testParseIsTotal =>
+    self
+      forAll: Arbitrary string
+      check: [:query |
+        result := QueryParser parse: query
+        self assert: (result isNil or: [result isKindOf: Dictionary])
+      ]
+
+  /// Raw bytes that are not valid UTF-8, percent-encoded as a value or as
+  /// a key, answer nil.
+  testInvalidUtf8IsNil =>
+    self
+      forAll: HTTPArbitrary invalidUtf8
+      check: [:bytes |
+        encoded := HTTPArbitrary encodeBytes: bytes
+        self assert: (QueryParser parse: "k=" ++ encoded) isNil
+        self assert: (QueryParser parse: encoded ++ "=v") isNil
+      ]
+
+  /// A key with no `=` means `"true"`, after decoding.
+  testBareKeyIsTrue =>
+    self
+      forAll: HTTPArbitrary nonEmptyText
+      check: [:key |
+        self
+          assert: (QueryParser parse: (HTTPArbitrary encode: key plus: false))
+          equals: (Dictionary new at: key put: "true")
+      ]
+
+  /// Empty segments change nothing: leading, trailing and doubled `&`.
+  testEmptySegmentsAreSkipped =>
+    self
+      forAll: HTTPArbitrary queryAndParams
+      check: [:case |
+        {query, _} := case
+        self assert: (QueryParser parse: "&" ++ query ++ "&&") equals: (QueryParser parse: query)
+      ]

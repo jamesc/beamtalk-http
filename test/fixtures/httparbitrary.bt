@@ -1,0 +1,162 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// Arbitraries for the property tests (ADR 0163, decision 6: a library's
+/// domain generators live in its own `test/`). Each answers an `Arbitrary`
+/// built from the stdlib's, so a failing case shrinks toward the shortest
+/// pattern, path or query string.
+Object subclass: HTTPArbitrary
+
+  /// Characters a raw path segment or text may hold: letters, digits, and
+  /// punctuation the router and the query parser treat as ordinary text
+  /// (a segment can start with `:` or `*` and still be a plain value).
+  class textChars -> List(String) =>
+    #("a", "b", "c", "x", "Y", "Z", "0", "7", "-", ".", "_", "~", ":", "*", "%", "+")
+
+  /// A non-empty path segment, with no `/` in it.
+  class segment -> Arbitrary(String) =>
+    (Arbitrary listOf: (Arbitrary elements: self textChars) minSize: 1 maxSize: 5)
+      map: [:chars | chars inject: "" into: [:acc :ch | acc ++ ch]]
+
+  /// A literal pattern segment: letters only, so it never reads as `:name`.
+  class literal -> Arbitrary(String) =>
+    (Arbitrary listOf: (Arbitrary elements: #("a", "b", "c", "d", "e")) minSize: 1 maxSize: 4)
+      map: [:chars | chars inject: "" into: [:acc :ch | acc ++ ch]]
+
+  /// One body segment of a pattern: `{#literal, text}` or `{#param, value}`,
+  /// where `value` is the segment a matching path carries for a parameter.
+  class bodySegment -> Arbitrary(Object) =>
+    Arbitrary oneOf: {
+      self literal map: [:text | {#literal, text}],
+      self segment map: [:value | {#param, value}]
+    }
+
+  /// A pattern and a path that matches it: `{pattern, path, params}`, where
+  /// `params` is the `Dictionary` the router must extract. Parameters are
+  /// named `p0`, `p1`, ... so no name repeats. 0 to 4 body segments, then
+  /// optionally a `*rest` wildcard that takes 1 to 3 path segments.
+  class patternAndPath -> Arbitrary(Tuple) =>
+    (Arbitrary tuple: {
+      Arbitrary listOf: self bodySegment maxSize: 4,
+      Arbitrary oneOf: {
+        Arbitrary constant: #(),
+        Arbitrary listOf: self segment minSize: 1 maxSize: 3
+      }
+    }
+    )
+      map: [:parts | self build: (parts at: 1) wildcard: (parts at: 2)]
+
+  /// `{pattern, path, params}` from generated body segments and wildcard tail.
+  class build: body :: List(Tuple) wildcard: tail :: List(String) -> Tuple =>
+    pattern := ""
+    path := ""
+    params := #{}
+    i := 0
+    body do: [:seg |
+      {kind, text} := seg
+      kind =:= #literal
+        ifTrue: [
+          pattern := pattern ++ "/" ++ text
+          path := path ++ "/" ++ text
+        ]
+        ifFalse: [
+          name := "p" ++ i printString
+          pattern := pattern ++ "/:" ++ name
+          path := path ++ "/" ++ text
+          params := params at: name put: text
+        ]
+      i := i + 1
+    ]
+    tail isEmpty ifFalse: [
+      joined := tail inject: "" into: [:acc :s | acc isEmpty ifTrue: [s] ifFalse: [acc ++ "/" ++ s]]
+      pattern := pattern ++ "/*rest"
+      path := path ++ "/" ++ joined
+      params := params at: "rest" put: joined
+    ]
+    {
+      pattern isEmpty ifTrue: ["/"] ifFalse: [pattern],
+      path isEmpty ifTrue: ["/"] ifFalse: [path],
+      params
+    }
+
+  /// The ASCII byte of the uppercase hex digit for `n` (0 to 15).
+  class hexByte: n :: Integer -> Integer =>
+    n < 10 ifTrue: [48 + n] ifFalse: [55 + n]
+
+  /// `%XX` for one byte, as three ASCII bytes.
+  class percentBytes: b :: Integer -> List(Integer) =>
+    hi := self hexByte: (b div: 16)
+    lo := self hexByte: b % 16
+    (#(37) add: hi) add: lo
+
+  /// True for the bytes a query may carry unencoded: letters, digits and `-._~`.
+  class isUnreserved: b :: Integer -> Boolean =>
+    (b >= 48 and: [b <= 57]) ifTrue: [^true]
+    (b >= 65 and: [b <= 90]) ifTrue: [^true]
+    (b >= 97 and: [b <= 122]) ifTrue: [^true]
+    #(45, 46, 95, 126) includes: b
+
+  /// Percent-encode one string: every byte outside the unreserved set as
+  /// `%XX`, with a space written as `+` when `plus` is true.
+  class encode: s :: String plus: plus :: Boolean -> String =>
+    out := #()
+    s toBytes do: [:byte |
+      (plus and: [byte =:= 32])
+        ifTrue: [out := out add: 43]
+        ifFalse: [
+          (self isUnreserved: byte)
+            ifTrue: [out := out add: byte]
+            ifFalse: [out := out ++ (self percentBytes: byte)]
+        ]
+    ]
+    (Binary fromBytes: out) asStringUnchecked
+
+  /// Percent-encode raw bytes (which need not be UTF-8).
+  class encodeBytes: bytes :: List(Integer) -> String =>
+    out := #()
+    bytes do: [:b | out := out ++ (self percentBytes: b)]
+    (Binary fromBytes: out) asStringUnchecked
+
+  /// Text for a query key or value: arbitrary Unicode, up to 8 characters.
+  class text -> Arbitrary(String) => Arbitrary stringMaxSize: 8
+
+  /// `text`, but at least one character (an empty key makes an empty query).
+  class nonEmptyText -> Arbitrary(String) =>
+    self text filter: [:t | t isEmpty not]
+
+  /// A query string with its decoded parameters: `{query, params}`. Keys
+  /// are `k0`, `k1`, ... so none repeats; each value is arbitrary text,
+  /// encoded either with `%20` or `+` for a space. Between pairs the
+  /// separator is `&`, `&&` or `&` plus a trailing `&`, which the parser
+  /// must skip.
+  class queryAndParams -> Arbitrary(Tuple) =>
+    (Arbitrary tuple: {
+      Arbitrary listOf: (Arbitrary tuple: {self text, Arbitrary boolean}) maxSize: 4,
+      Arbitrary elements: #("&", "&&")
+    }
+    )
+      map: [:parts | self buildQuery: (parts at: 1) separator: (parts at: 2)]
+
+  class buildQuery: pairs :: List(Tuple) separator: sep :: String -> Tuple =>
+    pieces := #()
+    params := #{}
+    i := 0
+    pairs do: [:p |
+      {value, plus} := p
+      key := "k" ++ i printString
+      pieces := pieces add: key ++ "=" ++ (self encode: value plus: plus)
+      params := params at: key put: value
+      i := i + 1
+    ]
+    {
+      pieces
+        inject: ""
+        into: [:acc :piece | acc isEmpty ifTrue: [piece] ifFalse: [acc ++ sep ++ piece]],
+      params
+    }
+
+  /// Bytes that are not valid UTF-8 as a whole: any list of 1 to 4 bytes
+  /// that fails to decode.
+  class invalidUtf8 -> Arbitrary(List) =>
+    (Arbitrary listOf: Arbitrary byte minSize: 1 maxSize: 4)
+      filter: [:bytes | (Binary fromBytes: bytes) asString isError]

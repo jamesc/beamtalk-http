@@ -1,0 +1,53 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// HTTPRouter laws (ADR 0163, phase 5): a route built from a pattern
+/// matches the paths generated from that pattern and extracts the same
+/// bindings. Pull requests run the default 100 cases from the fixed seed.
+TestCase subclass: HTTPRouterPropertyTest
+
+  /// A router whose one route has `pattern` for method `method`.
+  routerFor: pattern :: String method: method :: String -> HTTPRouter =>
+    HTTPRouter routes: #(
+      HTTPRoute new: #{
+        #method => method,
+        #path => pattern,
+        #handler => [:req | HTTPResponse new: #{#status => 200, #body => "ok"}]
+      }
+    )
+
+  /// The path generated from a pattern selects the route and binds exactly
+  /// the parameters (and wildcard) the generator put in it.
+  testGeneratedPathMatchesWithItsBindings =>
+    self
+      forAll: HTTPArbitrary patternAndPath
+      check: [:case |
+        {pattern, path, params} := case
+        router := self routerFor: pattern method: "GET"
+        {tag, _, bound} := router match: "GET" path: path
+        self assert: tag equals: #ok
+        self assert: bound equals: params
+      ]
+
+  /// A different method on a matching path answers `#method_not_allowed`.
+  testWrongMethodIsNotAllowed =>
+    self
+      forAll: HTTPArbitrary patternAndPath
+      check: [:case |
+        {pattern, path, _} := case
+        router := self routerFor: pattern method: "GET"
+        self assert: (router match: "POST" path: path) equals: #method_not_allowed
+      ]
+
+  /// Doubled and trailing slashes do not change what matches or binds.
+  testExtraSlashesAreIgnored =>
+    self
+      forAll: HTTPArbitrary patternAndPath
+      check: [:case |
+        {pattern, path, params} := case
+        router := self routerFor: pattern method: "GET"
+        noisy := (path replaceAll: "/" with: "//") ++ "/"
+        {tag, _, bound} := router match: "GET" path: noisy
+        self assert: tag equals: #ok
+        self assert: bound equals: params
+      ]
