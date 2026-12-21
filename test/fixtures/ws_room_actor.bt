@@ -5,7 +5,7 @@
 /// connection pid and the room relays posts back to it. Written for
 /// shared rooms, so leaving never stops the room.
 Actor subclass: WsRoomActor
-  state: members :: List = #()
+  state: members :: List(Pid) = #()
 
   join: pid :: Pid -> Symbol =>
     self.members := self.members add: pid
