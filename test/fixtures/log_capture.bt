@@ -1,0 +1,50 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// Capture OTP log output in a file for assertions, as Bandit's
+/// LoggerHelpers (from Buccaneer's tests). A logger_std_h handler (test packages cannot ship
+/// native modules, so no custom handler) appends every event; tests
+/// match on unique content, since concurrent classes share the
+/// logger. One file per test class.
+sealed typed Object subclass: LogCapture
+
+  /// Start capturing into a file under TMPDIR. Answers the path.
+  class attach: name :: Symbol -> String =>
+    path := (System getEnv: "TMPDIR" default: "/tmp") ++ "/" ++ name asString ++ ".log"
+    chars := path toBytes
+    result := self serialized: [
+      (Erlang logger) remove_handler: name
+      (File exists: path) ifTrue: [File delete: path]
+      (Erlang logger)
+        add_handler: name
+        with: #logger_std_h
+        with: #{#level => #debug, #config => #{#type => #file, #file => chars}}
+    ]
+    result isError ifTrue: [Error signal: "LogCapture attach failed: " ++ result error printString]
+    path
+
+  class detach: name :: Symbol -> Nil =>
+    self serialized: [(Erlang logger) remove_handler: name]
+    nil
+
+  /// Run `block`, which adds or removes handlers, under a node-wide lock.
+  /// logger_server's remove_handler reads the primary handler list when
+  /// the request arrives but writes it back after any queued add has
+  /// finished, so a concurrent add_handler from another test class is
+  /// silently dropped (its process lives on, unregistered, and the test
+  /// waits on an empty file).
+  class serialized: block :: Block(Result(Object, Object)) -> Result(Object, Object) =>
+    (Erlang global) trans: {#httpLogCapture, (Erlang erlang) make_ref} with: block
+
+  /// The captured output, waiting up to three seconds for `token`
+  /// (other test classes share the node, so logging under parallel
+  /// load can take a second or more to land).
+  class await: token :: String in: path :: String -> String =>
+    content := ""
+    60 timesRepeat: [
+      read := File readAll: path
+      content := read isError ifTrue: [""] ifFalse: [read value]
+      (content includesSubstring: token) ifTrue: [^content]
+      Timer sleep: 50
+    ]
+    content

@@ -34,13 +34,31 @@ TestCase subclass: HTTPServerReloadTest
     ]
     self assert: self.srv isAlive
 
-  // The limit the docs name as the reason to use a value for a service: a
-  // chain is a block of `PlugChain`'s.
-  testBlockHandlerFailsAfterTwoReloadsOfTheClassThatMadeIt =>
-    chain := PlugChain
-      chain: #(RequestLogger new)
-      handler: [:_req :: HTTPRequest | HTTPResponse new: #{#status => 200, #body => "ok"}]
-    self.srv := HTTPServer start: 0 handler: chain
-    self assert: (self answerTo: "/") equals: "200 ok"
-    ReloadFixture loadTwice: #("bt@http@plug_chain")
-    self assert: (self answerTo: "/") equals: "500 Internal Server Error"
+  testValueHandlerOutlivesTwoReloadsOfItsClass =>
+    self.srv := HTTPServer start: 0 handler: (ValueHandler greeting: "hi")
+    self assert: (self answerTo: "/users/1") equals: "200 hi 1"
+    ReloadFixture loadTwice: #("bt@value_handler")
+    self assert: (self answerTo: "/users/2") equals: "200 hi 2"
+
+  testRouteOutlivesTwoReloadsOfTheClassOfAValueItCaptured =>
+    self.srv := HTTPServer start: 0 handler: (BlockMaker routerFor: (ValueHandler greeting: "hi"))
+    self assert: (self answerTo: "/ask/1") equals: "200 hi 1"
+    ReloadFixture loadTwice: #("bt@value_handler")
+    self assert: (self answerTo: "/ask/2") equals: "200 hi 2"
+
+  // The limit the docs name as the reason to use a value for a service.
+  testBlockHandlerFailsAndIsLoggedOnceAfterTwoReloadsOfItsClass =>
+    self.srv := HTTPServer start: 0 handler: BlockMaker block
+    self assert: (self answerTo: "/") equals: "200 block"
+    ReloadFixture loadTwice: #("bt@block_maker")
+    path := LogCapture attach: #httpLostBlock
+    1 to: 3 do: [:_i | self assert: (self answerTo: "/") equals: "500 Internal Server Error"]
+    // The server logs from its own process: `port` answers after that.
+    port := self.srv port
+    Logger error: "httpLostBlock end"
+    logged := LogCapture await: "httpLostBlock end" in: path
+    LogCapture detach: #httpLostBlock
+    self assert: (logged split: "whose class was reloaded twice") size equals: 2
+    self assert: (logged includesSubstring: "HTTPServer on port {port}: ")
+    self assert: (logged includesSubstring: "Use a value answering handle:")
+    self deny: (logged includesSubstring: "HTTP handler failed")

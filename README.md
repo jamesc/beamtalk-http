@@ -322,7 +322,8 @@ See "Handler styles" below for services and for live, mutable actor state.
 **Use a value for a service**, anything that stays up while its code is
 upgraded. A block belongs to the version of the module that made it, and the
 VM keeps two versions: the second reload of that class removes the block's
-code. A `handle:` send finds the current code each time.
+code. A `handle:` send finds the current code each time. When a block's code
+is gone, the server answers 500 and logs the cause once.
 
 A value can still use a router or a `PlugChain`: it builds them per request,
 so their blocks are always the current ones.

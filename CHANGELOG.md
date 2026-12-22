@@ -15,7 +15,8 @@
 - **A server survives reloads of `HTTPServer` itself.** It held a block of its
   own class, so after two reloads every request was a 500, whatever the
   handler. The docs now recommend a value answering `handle:` for services,
-  because a handler block has the same limit.
+  because a handler block has the same limit. A server whose handler block
+  has lost its code answers 500 and logs why, once.
 - **`HTTPRouter handle:`** (new): a router answers a request, so such a value
   can build its routes per request.
 - `HTTPServer` is now a `Server` (a subclass of `Actor`).

@@ -110,6 +110,8 @@ typed Server subclass: HTTPServer
   // `start:handler:options:` has it kept here and raises it itself.
   state: keepStartError :: Boolean = false
   state: startError :: Exception | Nil = nil
+  // Whether `handlerLostItsCode:` has been logged.
+  state: lostCodeLogged :: Boolean = false
   state: server :: ServerSupervisor | Nil = nil
   // `listenerInfo` answers `{ip, port}` with the port as
   // `Integer | Binary` (Binary only for Unix sockets, which never bind
@@ -201,7 +203,7 @@ typed Server subclass: HTTPServer
       #ip => ip,
       #inet6 => inet6,
       #startupLog => false,
-      #handler => (HttpExchangeHandler for: self.handler)
+      #handler => (HttpExchangeHandler for: self.handler server: self)
     }
     ) unwrap
     self.server := srv
@@ -231,6 +233,16 @@ typed Server subclass: HTTPServer
 
   /// Why `start:handler:options:` failed (internal).
   startError -> Exception | Nil => self.startError
+
+  /// A request found that a handler block's code is gone (internal). Logged
+  /// once: from then on every request to that block fails the same way.
+  handlerLostItsCode: detail :: String -> Nil =>
+    self.lostCodeLogged ifTrue: [^nil]
+    self.lostCodeLogged := true
+    Logger
+      error: "HTTPServer on port {self.actualPort}: the handler is or holds a block whose class was reloaded twice, so the block's code is gone and its requests answer 500. Use a value answering handle: as the handler (see HTTPHandlerLike). Logged once per server. {detail}"
+      metadata: #{#domain => #(#http)}
+    nil
 
   /// The owner has ended: so does this server.
   handleInfo: msg :: Object -> Nil =>

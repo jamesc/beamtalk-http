@@ -1,0 +1,15 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// Makes handler blocks, which belong to this class's code.
+Object subclass: BlockMaker
+
+  class block -> Block(HTTPRequest, HTTPResponse) =>
+    [:_req :: HTTPRequest | HTTPResponse new: #{#status => 200, #body => "block"}]
+
+  /// A router whose route block belongs to this class and asks `service`, a
+  /// value of another class.
+  class routerFor: service :: ValueHandler -> HTTPRouter =>
+    HTTPRouter routes: #(
+      HTTPRoute get: "/ask/:id" handler: [:req :: HTTPRequest | service greet: req]
+    )
