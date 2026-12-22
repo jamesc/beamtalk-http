@@ -51,7 +51,12 @@ typed Object subclass: HttpExchangeAdapter
         // the engine, which closes the connection and logs it.
         started ifTrue: [e pass]
         (server notNil and: [self isLostBlock: e])
-          ifTrue: [server handlerLostItsCode: e message!]
+          ifTrue: [
+            // The `!` casts `handlerLostItsCode:` to the server: a request
+            // doesn't wait for the log.
+            detail := e message
+            server handlerLostItsCode: detail!
+          ]
           ifFalse: [
             Logger
               error: ("HTTP handler failed: " ++ e printString)

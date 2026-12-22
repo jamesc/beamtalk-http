@@ -61,4 +61,7 @@ TestCase subclass: HTTPServerReloadTest
     self assert: (logged split: "whose class was reloaded twice") size equals: 2
     self assert: (logged includesSubstring: "HTTPServer on port {port}: ")
     self assert: (logged includesSubstring: "Use a value answering handle:")
+    // The detail names the module whose code is gone.
+    self assert: (logged includesSubstring: "badfun")
+    self assert: (logged includesSubstring: "bt@block_maker")
     self deny: (logged includesSubstring: "HTTP handler failed")

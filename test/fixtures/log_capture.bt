@@ -8,9 +8,9 @@
 /// logger. One file per test class.
 sealed typed Object subclass: LogCapture
 
-  /// Start capturing into a file under TMPDIR. Answers the path.
+  /// Start capturing into a file in the temporary directory. Answers the path.
   class attach: name :: Symbol -> String =>
-    path := (System getEnv: "TMPDIR" default: "/tmp") ++ "/" ++ name asString ++ ".log"
+    path := File tempDirectory ++ "/" ++ name asString ++ ".log"
     chars := path toBytes
     result := self serialized: [
       (Erlang logger) remove_handler: name

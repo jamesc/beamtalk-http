@@ -51,6 +51,24 @@ TestCase subclass: HTTPServerLifetimeTest
     srv stop
     self assert: (self isFreed: port)
 
+  // The other way round: no server is left without an engine.
+  testKilledEngineEndsTheServer =>
+    srv := HTTPServer start: 0 handler: self handler
+    (self engineOf: srv) kill
+    self assert: (self hasEnded: srv within: 5000)
+
+  // An engine that gives up after too many restarts exits with `shutdown`.
+  testEngineThatGivesUpEndsTheServer =>
+    srv := HTTPServer start: 0 handler: self handler
+    (self engineOf: srv) send: {#EXIT, srv pid, #shutdown}
+    self assert: (self hasEnded: srv within: 5000)
+
+  /// The pid of the engine, the one process `srv` is linked to.
+  engineOf: srv -> Pid =>
+    {#links, linked} := Erlang erlang process_info: srv pid with: #links
+    #[engine] := linked asArray
+    engine
+
   // === The server ends with its owner ===
   testKilledOwnerEndsTheServer =>
     owner := ServerOwner spawn
