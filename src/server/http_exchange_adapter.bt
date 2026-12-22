@@ -29,13 +29,18 @@ typed Object subclass: HttpExchangeAdapter
   /// impossible then, so the engine closes the connection and logs it.
   ///
   /// Decides the handler's shape on every call; `HTTPServer` decides it
-  /// once at start and calls `serve:handler:kind:` instead.
+  /// once at start and calls `serve:handler:kind:server:` instead.
   class serve: ex :: Exchange handler: handler :: Object -> Object =>
-    self serve: ex handler: handler kind: (self handlerKind: handler)
+    self serve: ex handler: handler kind: (self handlerKind: handler) server: nil
 
   /// `serve:handler:` with the handler's shape already decided by
   /// `handlerKind:`, so a request does no `isKindOf:` checks on it.
-  class serve: ex :: Exchange handler: handler :: Object kind: kind :: Symbol -> Object =>
+  /// `server` is told of a handler block whose code is gone, so that it can
+  /// log that once and not per request.
+  class serve: ex :: Exchange
+      handler: handler :: Object
+      kind: kind :: Symbol
+      server: server :: HTTPServer | Nil -> Object =>
     [self respond: ex handler: handler kind: kind]
       on: Exception
       do: [:e |
@@ -45,13 +50,32 @@ typed Object subclass: HttpExchangeAdapter
         // answering 413 itself once over the limit — passes through to
         // the engine, which closes the connection and logs it.
         started ifTrue: [e pass]
-        Logger error: ("HTTP handler failed: " ++ e printString) metadata: #{#domain => #(#http)}
+        (server notNil and: [self isLostBlock: e])
+          ifTrue: [
+            // The `!` casts `handlerLostItsCode:` to the server: a request
+            // doesn't wait for the log.
+            detail := e message
+            server handlerLostItsCode: detail!
+          ]
+          ifFalse: [
+            Logger
+              error: ("HTTP handler failed: " ++ e printString)
+              metadata: #{#domain => #(#http)}
+          ]
         self send500: ex
       ]
 
+  /// Whether `error` came from evaluating a block whose code is gone, as it
+  /// is once the class that made the block has been reloaded twice.
+  class isLostBlock: error :: Exception -> Boolean =>
+    error reason match: [
+      {#badfun, _ :: Block} -> true;
+      _ -> false
+    ]
+
   /// The handler's shape: `#block` (a block, `PlugChain`s included),
-  /// `#router` (an `HTTPRouter`) or `#actor` (anything answering
-  /// `handle:`, an `HTTPHandler` actor).
+  /// `#router` (an `HTTPRouter`) or `#actor` (anything else answering
+  /// `handle:`: an `HTTPHandler` actor or value).
   class handlerKind: handler :: Object -> Symbol =>
     (handler isKindOf: Block) ifTrue: [^#block]
     (handler isKindOf: HTTPRouter) ifTrue: [^#router]
@@ -63,9 +87,9 @@ typed Object subclass: HttpExchangeAdapter
     raw := ex headers
     headers := self requestHeaders: raw
     headers isNil ifTrue: [^self send400: ex reason: "invalid UTF-8 in header"]
-    // Actor handlers get the whole body before dispatch (they run in
-    // another process); blocks and routers read it lazily through
-    // `req body` / `req readChunk`.
+    // `handle:` handlers get the whole body before dispatch (an actor runs
+    // in another process, and a value may pass the request to one); blocks
+    // and routers read it lazily through `req body` / `req readChunk`.
     preRead := kind =:= #actor
     body := ""
     preRead ifTrue: [
@@ -172,39 +196,16 @@ typed Object subclass: HttpExchangeAdapter
       _ -> nil
     ]
 
-  /// Dispatch to a block, an `HTTPHandler` actor (a real actor send) or
-  /// an `HTTPRouter`. `kind` is `handlerKind:`'s verdict on `handler`,
-  /// decided once so a request does no `isKindOf:` checks; the handler is
-  /// `Dynamic` here because the static type cannot follow that verdict.
+  /// Dispatch to a block, or send `handle:` to an `HTTPRouter`, a value or
+  /// an `HTTPHandler` actor (a real actor send). `kind` is `handlerKind:`'s
+  /// verdict on `handler`, decided once so a request does no `isKindOf:`
+  /// checks; the handler is `Dynamic` here because the static type cannot
+  /// follow that verdict.
   class dispatch: handler :: Dynamic kind: kind :: Symbol request: req :: HTTPRequest -> Object =>
     kind match: [
       #block -> handler value: req;
-      #router -> self dispatchRouter: handler request: req;
       _ -> handler handle: req
     ]
-
-  class dispatchRouter: router :: HTTPRouter request: req :: HTTPRequest -> Object =>
-    matched := router match: req method path: req path
-    matched =:= #method_not_allowed ifTrue: [
-      ^HTTPResponse new: #{
-        #status => 405,
-        #headers => #(#("content-type", "text/plain")),
-        #body => "Method Not Allowed"
-      }
-    ]
-    matched =:= #not_found ifTrue: [
-      nf := router notFoundHandler
-      nf isNil ifTrue: [
-        ^HTTPResponse new: #{
-          #status => 404,
-          #headers => #(#("content-type", "text/plain")),
-          #body => "Not Found"
-        }
-      ]
-      ^nf value: req
-    ]
-    {_, h, p} := matched
-    h value: (req withParams: p)
 
   /// Engine header tuples to `HTTPRequest` pairs, in one pass. Names are
   /// lowercase Strings by the time the engine hands them over; values
@@ -309,7 +310,7 @@ typed Object subclass: HttpExchangeAdapter
     self badBind
 
   class badBind -> Never =>
-    Error signal: "Bind must be an IP address (e.g. 127.0.0.1 or ::1)"
+    Error signal: "Bind must be an IP address (e.g. 127.0.0.1 or ::1)" reason: #einval
 
   class send400: ex :: Exchange reason: why :: String -> Object =>
     ex sendResp: 400 headers: #({"content-type", "text/plain"}) body: ("Bad Request: " ++ why)

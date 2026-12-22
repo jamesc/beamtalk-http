@@ -1,0 +1,67 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// A running `HTTPServer` under hot code loading: the modules a request
+/// goes through are replaced twice while the server keeps listening.
+///
+/// Serial, because it reloads classes the other tests are using.
+TestCase subclass: HTTPServerReloadTest
+  field: srv = nil
+
+  class serial -> Boolean => true
+
+  tearDown => self.srv isNil ifFalse: [self.srv stop]
+
+  /// The status and body answered for `path`, or what went wrong.
+  answerTo: path =>
+    (HTTPClient get: "http://127.0.0.1:{self.srv port}{path}") match: [
+      Result ok: resp -> "{resp status} {resp body asStringUnchecked}";
+      Result error: e -> e printString
+    ]
+
+  // The server held a block of its own class, so this failed whatever the
+  // handler was.
+  testServerOutlivesTwoReloadsOfEveryModuleItUses =>
+    self.srv := HTTPServer start: 0 handler: (ValueHandler greeting: "hi")
+    self assert: (self answerTo: "/users/1") equals: "200 hi 1"
+    names := #(
+      "httpserver", "server@http_exchange_handler", "server@http_exchange_adapter", "httprouter",
+      "httproute", "httprequest", "httpresponse", "query_parser", "plug_chain"
+    )
+    names do: [:name |
+      ReloadFixture loadTwice: #("bt@http@{name}")
+      self assert: (self answerTo: "/users/2") equals: "200 hi 2"
+    ]
+    self assert: self.srv isAlive
+
+  testValueHandlerOutlivesTwoReloadsOfItsClass =>
+    self.srv := HTTPServer start: 0 handler: (ValueHandler greeting: "hi")
+    self assert: (self answerTo: "/users/1") equals: "200 hi 1"
+    ReloadFixture loadTwice: #("bt@value_handler")
+    self assert: (self answerTo: "/users/2") equals: "200 hi 2"
+
+  testRouteOutlivesTwoReloadsOfTheClassOfAValueItCaptured =>
+    self.srv := HTTPServer start: 0 handler: (BlockMaker routerFor: (ValueHandler greeting: "hi"))
+    self assert: (self answerTo: "/ask/1") equals: "200 hi 1"
+    ReloadFixture loadTwice: #("bt@value_handler")
+    self assert: (self answerTo: "/ask/2") equals: "200 hi 2"
+
+  // The limit the docs name as the reason to use a value for a service.
+  testBlockHandlerFailsAndIsLoggedOnceAfterTwoReloadsOfItsClass =>
+    self.srv := HTTPServer start: 0 handler: BlockMaker block
+    self assert: (self answerTo: "/") equals: "200 block"
+    ReloadFixture loadTwice: #("bt@block_maker")
+    path := LogCapture attach: #httpLostBlock
+    1 to: 3 do: [:_i | self assert: (self answerTo: "/") equals: "500 Internal Server Error"]
+    // The server logs from its own process: `port` answers after that.
+    port := self.srv port
+    Logger error: "httpLostBlock end"
+    logged := LogCapture await: "httpLostBlock end" in: path
+    LogCapture detach: #httpLostBlock
+    self assert: (logged split: "whose class was reloaded twice") size equals: 2
+    self assert: (logged includesSubstring: "HTTPServer on port {port}: ")
+    self assert: (logged includesSubstring: "Use a value answering handle:")
+    // The detail names the module whose code is gone.
+    self assert: (logged includesSubstring: "badfun")
+    self assert: (logged includesSubstring: "bt@block_maker")
+    self deny: (logged includesSubstring: "HTTP handler failed")

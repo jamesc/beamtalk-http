@@ -62,6 +62,65 @@ srv port   // => 8080
 srv stop
 ```
 
+A block is fine for a script. For a service, use a value answering `handle:`,
+which goes on working when its class is reloaded:
+
+```beamtalk
+Value subclass: HelloService
+  handle: req :: HTTPRequest -> HTTPResponse =>
+    HTTPResponse new: #{ #status => 200, #body => "hello" }
+
+srv := HTTPServer start: 8080 handler: HelloService new
+```
+
+See [Handler styles](#handler-styles-value-actor-or-block).
+
+#### Lifetime
+
+The port is bound for as long as the server actor lives, so it is free again
+when the server stops, crashes or is killed. To end the server with the actor
+that started it, name that actor as its owner:
+
+```beamtalk
+Actor subclass: Dashboard
+  late state: server :: HTTPServer
+
+  initialize -> Nil =>
+    self.server := HTTPServer start: 8080 handler: HelloService new
+      options: #{ #owner => self }
+    nil
+```
+
+It stops when the owner ends, whether by a stop, a crash or a kill. Without
+`#owner` it goes on. In a supervision tree, make the server a child instead:
+
+```beamtalk
+Supervisor subclass: AppSup
+  childSpecs -> List(SupervisionSpec) => #(
+    (HTTPServer supervisionSpec
+      withId: #http
+      withRestart: #permanent
+      withArgs: #{ #port => 8080, #handler => HelloService new })
+  )
+```
+
+#### When it can't start
+
+`start:handler:` raises an `HTTPServerStartError` (an `InstantiationError`)
+whose `reason` is `{cause, bind, port}`:
+
+```beamtalk
+[HTTPServer start: 8080 handler: HelloService new] on: HTTPServerStartError do: [:e |
+  e reason match: [
+    {#eaddrinuse, _, port} -> Logger warn: "port {port} is taken";
+    _ -> e signal
+  ]
+]
+```
+
+`HTTPServer spawnWith:` and a supervisor raise or answer their own error,
+with the same text in its `hint`.
+
 ### Server engine
 
 `HTTPServer` runs on Buccaneer, the only server engine since 0.3.0.
@@ -78,9 +137,9 @@ Request handling to know about:
 - Malformed percent-encoding or invalid UTF-8 in the query, an invalid
   UTF-8 header value and malformed chunk framing answer 400 without
   running the handler.
-- The handler is validated at start: a block, an `HTTPRouter`, or an
-  actor responding to `handle:` (anything else raises a `type_error`).
-  A port already in use raises a catchable `Error`.
+- The handler is validated at start: a value or actor responding to
+  `handle:`, a block, or an `HTTPRouter` (anything else raises a
+  `type_error`).
 - `#bind` takes IPv4 dotted quads and IPv6 (with `::` compression and
   embedded v4 tails).
 
@@ -137,8 +196,8 @@ body for actors and `withBody:` copies, same 8 MB cap), and the two share
 one read, so calling both, in either order, never reads the socket twice.
 `req inform: 103 headers: h` sends an interim response (`Result error:
 #not_supported` on HTTP/1.0); `100 Continue` goes out automatically on
-the first body read. `HTTPHandler` actors get the whole body read
-before they are called.
+the first body read. A `handle:` handler (value or actor) gets the whole
+body read before it is called.
 
 Every handle here is owner-bound: `readChunk`, `inform:headers:` and
 the writer's methods (`startChunked:headers:`, `sendChunk:`, `finish`)
@@ -150,7 +209,7 @@ request, `readChunk` and `inform:headers:` answer `Result error:
 
 ### WebSocket
 
-Any handler — block, router or `HTTPHandler` actor — upgrades a
+Any handler — value, actor, router or block — upgrades a
 connection by answering `HTTPResponse upgradeWebSocket: HandlerClass`:
 
 ```beamtalk
@@ -224,6 +283,9 @@ router := HTTPRouter build: [:r |
 srv := HTTPServer start: 8080 handler: router
 ```
 
+A router holds blocks, so in a service build it per request, in a value:
+`handle: req => self router handle: req` (see "Handler styles" below).
+
 ### Plug middleware
 
 `Plug`/`PlugChain` compose reusable request/response middleware (JSON body
@@ -244,29 +306,53 @@ srv := HTTPServer start: 8080 handler: handler
 ```
 
 A `PlugChain`'s composed handler is a plain block, so it runs outside the
-owning actor's process — see "Handler styles" below before reaching for a
-Plug that needs live, mutable actor state.
+owning actor's process and stops working once its classes are reloaded twice.
+See "Handler styles" below for services and for live, mutable actor state.
 
-### Handler styles: block vs. actor
+### Handler styles: value, actor or block
 
-`HTTPServer`/`HTTPRouter` accept two kinds of handler with different state
-visibility:
+`HTTPServer` takes three kinds of handler:
 
-- **Block or `HTTPRouter`-compiled route** — invoked directly as a plain
-  function call in the connection process that received the request.
-  Any `self.field`
-  the block closes over is whatever was captured when the block/route
-  table was built; it is never re-read, even if the underlying actor's
-  state changes later (including `attachX:`-style dependency injection
-  performed after `startServer:` has already run). `PlugChain` inherits
-  this — plugs are just blocks under the hood.
-- **Actor implementing `HTTPHandler>>handle:`** — invoked via a real actor
-  message send, so `handle:` runs inside the actor's own process. `self.field`
-  reads are always current, and further actor calls behave normally.
+| Handler | Runs in | Sees | After its class is reloaded twice |
+|---|---|---|---|
+| Value answering `handle:` | the connection process | its fields | runs the current code |
+| `HTTPHandler` actor | the actor's process, one request at a time | its live state | runs the current code |
+| Block, `HTTPRouter`, `PlugChain` | the connection process | what the block captured | every request is a 500 |
 
-Use a block/router/`PlugChain` for stateless request handling; back a route
-with an `HTTPHandler` actor when it needs live or post-startup-configurable
-state.
+**Use a value for a service**, anything that stays up while its code is
+upgraded. A block belongs to the version of the module that made it, and the
+VM keeps two versions: the second reload of that class removes the block's
+code. A `handle:` send finds the current code each time. When a block's code
+is gone, the server answers 500 and logs the cause once.
+
+A value can still use a router or a `PlugChain`: it builds them per request,
+so their blocks are always the current ones.
+
+```beamtalk
+typed Value subclass: UserService
+  field: store :: UserStore
+
+  handle: request :: HTTPRequest -> HTTPResponse => self router handle: request
+
+  router -> HTTPRouter =>
+    HTTPRouter routes: #(
+      HTTPRoute get: "/users/:id" handler: [:req | self show: req]
+    )
+
+  show: req :: HTTPRequest -> HTTPResponse =>
+    HTTPResponse new: #{ #status => 200, #body => (self.store nameOf: (req param: "id")) }
+
+srv := HTTPServer start: 8080 handler: (UserService store: store)
+```
+
+Use an actor when the handler needs live state: `self.field` in a block is
+what it was when the block was made, so state attached to an actor after the
+server started stays invisible to a block. A value can also hold an actor and
+ask it, which leaves the requests concurrent.
+
+Use a block or a router in scripts and tests, or to stream a request body:
+a `handle:` handler gets the whole body read before it is called, so
+`req readChunk` has nothing left for it.
 
 An actor streams the same way every handler does, with `streamWith:`:
 the block is created in the actor but runs in the
@@ -290,6 +376,8 @@ Actor subclass: ReportHandler
 |-------|-------------|
 | `HTTPClient` | Actor-based HTTP client for one-shot and persistent requests |
 | `HTTPServer` | HTTP server actor, served by Buccaneer |
+| `HTTPServerStartError` | Why a server could not start, and on which address |
+| `HTTPHandler` | Protocol for a value or actor that handles requests |
 | `HTTPRequest` | Incoming HTTP request representation |
 | `HTTPResponse` | HTTP response builder |
 | `HTTPRouter` | URL routing with method-based dispatch |

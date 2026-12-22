@@ -1,20 +1,35 @@
 // Copyright 2026 James Casey
 // SPDX-License-Identifier: Apache-2.0
-/// HTTPHandler — Protocol for actors that can serve as an `HTTPServer` handler.
+
+/// HTTPHandler — Protocol for objects that can serve as an `HTTPServer`
+/// handler: a value or an actor answering `handle:`.
 ///
-/// `HTTPServer start:handler:` accepts an actor in place of a block. The
-/// runtime dispatches each incoming request by sending `handle:` to that
-/// actor and expects an `HTTPResponse` back — an actor that does not
-/// implement `handle:` will fail at the message-send, not at compile time,
-/// unless it conforms to this protocol.
+/// Use a value for a service. It runs in the connection process, so
+/// requests are concurrent, and `handle:` is looked up at each request, so
+/// the server goes on working when the class is reloaded. A block stops
+/// working once the class that made it has been reloaded twice.
+///
+/// Use an actor when the handler needs live state: `handle:` then runs in
+/// the actor's own process, one request at a time.
 ///
 /// ## Examples
 /// ```beamtalk
-/// Actor subclass: EchoHandler
+/// Value subclass: EchoService
 ///   handle: req :: HTTPRequest -> HTTPResponse =>
 ///     HTTPResponse new: #{ #status => 200, #body => req body }
 ///
-/// srv := HTTPServer start: 8080 handler: EchoHandler spawn
+/// srv := HTTPServer start: 8080 handler: EchoService new
+/// ```
+///
+/// ```beamtalk
+/// Actor subclass: HitCounter
+///   state: hits :: Integer = 0
+///
+///   handle: _req :: HTTPRequest -> HTTPResponse =>
+///     self.hits := self.hits + 1
+///     HTTPResponse new: #{ #status => 200, #body => "{self.hits}" }
+///
+/// srv := HTTPServer start: 8080 handler: HitCounter spawn
 /// ```
 Protocol define: HTTPHandler
   /// Handle an incoming request and return a response.

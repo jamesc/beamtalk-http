@@ -234,3 +234,20 @@ TestCase subclass: HTTPRouterTest
     url := "http://localhost:" ++ self.srv port asString ++ "/items/3"
     resp := (HTTPClient request: "PATCH" url: url options: #{#body => "data"}) unwrap
     self assert: resp body equals: "patched 3"
+
+  // ===== Answering a request itself =====
+  testHandleAnswersWithTheMatchingRoute =>
+    ok := [:text | HTTPResponse new: #{#status => 200, #body => text}]
+    routes := #(HTTPRoute get: "/users/:id" handler: [:req | ok value: (req param: "id")])
+    router := HTTPRouter routes: routes
+    get := HTTPRequest new: #{#method => "GET", #path => "/users/7"}
+    self assert: (router handle: get) body equals: "7"
+    self assert: (router handle: (get withMethod: "POST")) status equals: 405
+    self assert: (router handle: (get withPath: "/none")) status equals: 404
+
+  testHandleUsesTheNotFoundHandler =>
+    router := HTTPRouter build: [:r |
+      r notFound: [:req | HTTPResponse new: #{#status => 404, #body => "no {req path}"}]
+    ]
+    answer := router handle: (HTTPRequest new: #{#method => "GET", #path => "/x"})
+    self assert: answer body equals: "no /x"

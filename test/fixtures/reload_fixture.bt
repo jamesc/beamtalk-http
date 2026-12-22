@@ -1,0 +1,46 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// ReloadFixture — hot-loads two changed versions of a module, one after
+/// the other, as two upgrades would. After both, no code of the version a
+/// running server started with is left.
+///
+/// The versions must differ from the original: the VM re-binds old
+/// closures to a module that is loaded again unchanged, which would hide a
+/// stale one. So each is the compiler's Core Erlang output plus one more
+/// function.
+///
+/// Only for a `serial` test class: other tests may be using the module.
+Object subclass: ReloadFixture
+
+  /// Loads two new versions of each module in `modules`, by name. Processes
+  /// still running the code before the current one are killed, as in a real
+  /// upgrade.
+  class loadTwice: modules :: List(String) -> Nil =>
+    modules do: [:m |
+      // The build leaves the Core Erlang next to the beam, for test classes too.
+      beam := ((Erlang code) which: m asAtom) asString
+      core := (File readAll: (beam replaceFirst: ".beam" with: ".core")) unwrap
+      2 timesRepeat: [self load: m from: beam core: (self changed: core)]
+    ]
+    nil
+
+  class load: m :: String from: beam :: String core: core :: String -> Nil =>
+    path := (File absolutePath: "_build/reload-fixture-{(Uuid v4) asString}") unwrap
+    (File writeAll: "{path}.core" contents: core) unwrap
+    compiled := Erlang compile
+      noenv_file: path asCharlist
+      with: #(#from_core, #binary, #return_errors)
+    File delete: "{path}.core"
+    {#ok, module, code} := compiled
+    Erlang code purge: module
+    // With the original file name, so that a later round finds the Core again.
+    loaded := Erlang code load_binary: module with: beam asCharlist with: code
+    loaded =:= {#module, module} ifFalse: [self error: "{m} was not loaded: {loaded printString}"]
+    nil
+
+  /// `core` with one more exported function, named unlike any before it.
+  class changed: core :: String -> String =>
+    extra := "'reload_marker_{(Uuid v4) asString}'/0"
+    whole := (core replaceFirst: "' [" with: "' [{extra}, ") trim
+    (whole take: whole size - 3) ++ extra ++ " = fun () -> 'ok'\nend\n"
