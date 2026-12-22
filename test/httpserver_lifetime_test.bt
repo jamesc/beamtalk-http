@@ -1,0 +1,141 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// How long an `HTTPServer` has its port, and what a start that fails says.
+TestCase subclass: HTTPServerLifetimeTest
+
+  handler => ValueHandler greeting: "hi"
+
+  /// Whether `port` can be bound within five seconds.
+  isFreed: port =>
+    tries := 0
+    [tries < 100] whileTrue: [
+      ((Erlang gen_tcp) listen: port with: #({#ip, {127, 0, 0, 1}}, {#reuseaddr, true})) match: [
+        Result ok: socket -> [
+          (Erlang gen_tcp) close: socket
+          ^true
+        ] value;
+        Result error: _ -> Timer sleep: 50
+      ]
+      tries := tries + 1
+    ]
+    false
+
+  /// Whether `srv` ends within `ms` milliseconds.
+  hasEnded: srv within: ms =>
+    waited := 0
+    [srv isAlive and: [waited < ms]] whileTrue: [
+      Timer sleep: 20
+      waited := waited + 20
+    ]
+    srv isAlive not
+
+  /// What starting on `port` raises, or nil.
+  startError: port bind: bind =>
+    [
+      srv := HTTPServer start: port handler: self handler options: #{#bind => bind}
+      srv stop
+      nil
+    ] on: Exception do: [:e | e]
+
+  // === The port ends with the server ===
+  testKilledServerFreesItsPort =>
+    srv := HTTPServer start: 0 handler: self handler
+    port := srv port
+    srv kill
+    self assert: (self isFreed: port)
+
+  testStoppedServerFreesItsPort =>
+    srv := HTTPServer start: 0 handler: self handler
+    port := srv port
+    srv stop
+    self assert: (self isFreed: port)
+
+  // === The server ends with its owner ===
+  testKilledOwnerEndsTheServer =>
+    owner := ServerOwner spawn
+    srv := owner server
+    port := srv port
+    owner kill
+    self assert: (self isFreed: port)
+    self assert: (self hasEnded: srv within: 5000)
+
+  // A clean stop too, which a plain link would not pass on.
+  testStoppedOwnerEndsTheServer =>
+    owner := ServerOwner spawn
+    srv := owner server
+    port := srv port
+    owner stop
+    self assert: (self isFreed: port)
+    self assert: (self hasEnded: srv within: 5000)
+
+  testOwnerCanBeAPid =>
+    owner := ServerOwner spawn
+    srv := HTTPServer start: 0 handler: self handler options: #{#owner => owner pid}
+    port := srv port
+    owner kill
+    self assert: (self isFreed: port)
+
+  // Unchanged: without `#owner` the process that starts a server may end.
+  testServerWithoutAnOwnerOutlivesItsStarter =>
+    starter := ServerOwner spawnWith: #{#tied => false}
+    srv := starter server
+    starter kill
+    self deny: (self hasEnded: srv within: 300)
+    srv stop
+
+  /// The running server of `sup`, waiting while it is being restarted.
+  serverOf: sup :: ServerSup other: old -> HTTPServer =>
+    1
+      to: 250
+      do: [:_i |
+        (sup childWithId: #http) unwrap match: [
+          srv :: HTTPServer -> srv pid =:= old ifFalse: [^srv];
+          _ -> nil
+        ]
+        Timer sleep: 20
+      ]
+    Error signal: "no server was started"
+
+  testSupervisedServerIsRestartedAndEndsWithItsTree =>
+    sup := ServerSup spawn
+    first := self serverOf: sup other: nil
+    first kill
+    second := self serverOf: sup other: first pid
+    port := second port
+    sup stop
+    self assert: (self isFreed: port)
+
+  // === A start that fails says why, and where ===
+  testTakenPortIsNamed =>
+    other := HTTPServer start: 0 handler: self handler
+    port := other port
+    e := self startError: port bind: "127.0.0.1"
+    other stop
+    self assert: e class equals: HTTPServerStartError
+    self assert: e reason equals: {#eaddrinuse, "127.0.0.1", port}
+    self assert: e message equals: "HTTPServer could not start on 127.0.0.1 port {port}: eaddrinuse"
+
+  testForeignAddressIsNamed =>
+    // TEST-NET-1 (RFC 5737): never an address of this machine.
+    e := self startError: 0 bind: "192.0.2.1"
+    self assert: e reason equals: {#eaddrnotavail, "192.0.2.1", 0}
+
+  testBindThatIsNoAddressIsNamed =>
+    e := self startError: 0 bind: "localhost"
+    self assert: e reason equals: {#einval, "localhost", 0}
+
+  // Code written for 0.3.11 catches this class.
+  testStartErrorIsAnInstantiationError =>
+    caught := [HTTPServer start: 0 handler: self handler options: #{#bind => "192.0.2.1"}]
+      on: InstantiationError
+      do: [:e | e class]
+    self assert: caught equals: HTTPServerStartError
+
+  // `spawnWith:` keeps only a text of the error, so the text has to do.
+  testSpawnWithNamesTheReasonInItsText =>
+    outcome := HTTPServer
+      spawnWith: #{#port => 0, #handler => self handler, #bind => "192.0.2.1"}
+      as: #httpLifetimeTestServer
+    self assert: outcome isError
+    self assert: (outcome error hint includesSubstring: "192.0.2.1 port 0: eaddrnotavail")

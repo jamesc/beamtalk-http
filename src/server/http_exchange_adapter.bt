@@ -50,8 +50,8 @@ typed Object subclass: HttpExchangeAdapter
       ]
 
   /// The handler's shape: `#block` (a block, `PlugChain`s included),
-  /// `#router` (an `HTTPRouter`) or `#actor` (anything answering
-  /// `handle:`, an `HTTPHandler` actor).
+  /// `#router` (an `HTTPRouter`) or `#actor` (anything else answering
+  /// `handle:`: an `HTTPHandler` actor or value).
   class handlerKind: handler :: Object -> Symbol =>
     (handler isKindOf: Block) ifTrue: [^#block]
     (handler isKindOf: HTTPRouter) ifTrue: [^#router]
@@ -63,9 +63,9 @@ typed Object subclass: HttpExchangeAdapter
     raw := ex headers
     headers := self requestHeaders: raw
     headers isNil ifTrue: [^self send400: ex reason: "invalid UTF-8 in header"]
-    // Actor handlers get the whole body before dispatch (they run in
-    // another process); blocks and routers read it lazily through
-    // `req body` / `req readChunk`.
+    // `handle:` handlers get the whole body before dispatch (an actor runs
+    // in another process, and a value may pass the request to one); blocks
+    // and routers read it lazily through `req body` / `req readChunk`.
     preRead := kind =:= #actor
     body := ""
     preRead ifTrue: [
@@ -172,39 +172,16 @@ typed Object subclass: HttpExchangeAdapter
       _ -> nil
     ]
 
-  /// Dispatch to a block, an `HTTPHandler` actor (a real actor send) or
-  /// an `HTTPRouter`. `kind` is `handlerKind:`'s verdict on `handler`,
-  /// decided once so a request does no `isKindOf:` checks; the handler is
-  /// `Dynamic` here because the static type cannot follow that verdict.
+  /// Dispatch to a block, or send `handle:` to an `HTTPRouter`, a value or
+  /// an `HTTPHandler` actor (a real actor send). `kind` is `handlerKind:`'s
+  /// verdict on `handler`, decided once so a request does no `isKindOf:`
+  /// checks; the handler is `Dynamic` here because the static type cannot
+  /// follow that verdict.
   class dispatch: handler :: Dynamic kind: kind :: Symbol request: req :: HTTPRequest -> Object =>
     kind match: [
       #block -> handler value: req;
-      #router -> self dispatchRouter: handler request: req;
       _ -> handler handle: req
     ]
-
-  class dispatchRouter: router :: HTTPRouter request: req :: HTTPRequest -> Object =>
-    matched := router match: req method path: req path
-    matched =:= #method_not_allowed ifTrue: [
-      ^HTTPResponse new: #{
-        #status => 405,
-        #headers => #(#("content-type", "text/plain")),
-        #body => "Method Not Allowed"
-      }
-    ]
-    matched =:= #not_found ifTrue: [
-      nf := router notFoundHandler
-      nf isNil ifTrue: [
-        ^HTTPResponse new: #{
-          #status => 404,
-          #headers => #(#("content-type", "text/plain")),
-          #body => "Not Found"
-        }
-      ]
-      ^nf value: req
-    ]
-    {_, h, p} := matched
-    h value: (req withParams: p)
 
   /// Engine header tuples to `HTTPRequest` pairs, in one pass. Names are
   /// lowercase Strings by the time the engine hands them over; values
@@ -309,7 +286,7 @@ typed Object subclass: HttpExchangeAdapter
     self badBind
 
   class badBind -> Never =>
-    Error signal: "Bind must be an IP address (e.g. 127.0.0.1 or ::1)"
+    Error signal: "Bind must be an IP address (e.g. 127.0.0.1 or ::1)" reason: #einval
 
   class send400: ex :: Exchange reason: why :: String -> Object =>
     ex sendResp: 400 headers: #({"content-type", "text/plain"}) body: ("Bad Request: " ++ why)

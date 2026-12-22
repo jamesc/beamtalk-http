@@ -334,7 +334,7 @@ TestCase subclass: HTTPServerTest
     str := self.srv printString
     self assert: (str startsWith: "an HTTPServer(port: ")
 
-  testClassIdentity => self assert: HTTPServer superclass equals: Actor
+  testClassIdentity => self assert: (HTTPServer inheritsFrom: Actor)
 
   // BT-4172: binary fields still render — `asStringUnchecked` is exact
   // for valid UTF-8 and keeps printString working across the flip.

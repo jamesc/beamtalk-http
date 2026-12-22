@@ -1,0 +1,56 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// HTTPServerStartError — an `HTTPServer` that could not start.
+///
+/// `reason` is `{cause, bind, port}`: the cause, and the address asked for.
+/// The cause is the operating system's reason as a Symbol when there is
+/// one: `#eaddrinuse` (the port is taken), `#eacces` (not allowed to use
+/// it), `#eaddrnotavail` (not an address of this machine), or `#einval`
+/// for a `#bind` that is no IP address. For anything else it is the
+/// original `Exception`.
+///
+/// It is an `InstantiationError`, which is what a failed start raised
+/// before this class existed.
+///
+/// ## Examples
+/// ```beamtalk
+/// [HTTPServer start: 8080 handler: handler] on: HTTPServerStartError do: [:e |
+///   e reason match: [
+///     {#eaddrinuse, _, port} -> Logger warn: "port {port} is taken";
+///     _ -> e signal
+///   ]
+/// ]
+/// ```
+typed InstantiationError subclass: HTTPServerStartError
+
+  /// The error for `error`, which starting on `bind` and `port` raised.
+  class from: error :: Exception
+      bind: bind :: String
+      port: port :: Integer -> HTTPServerStartError =>
+    cause := self causeOf: error
+    text := cause match: [
+      s :: Symbol -> s asString;
+      _ -> error message
+    ]
+    [
+      self
+        signal: "HTTPServer could not start on {bind} port {port}: {text}"
+        reason: {cause, bind, port}
+    ] on: HTTPServerStartError do: [:raised | raised]
+
+  /// The innermost reason recorded in `error`, or `error` itself.
+  class causeOf: error :: Exception -> Object =>
+    recorded := error reason
+    recorded isNil ifFalse: [^recorded]
+    (error details at: #cause ifAbsent: [nil]) match: [
+      inner :: Exception -> [
+        found := self causeOf: inner
+        found =:= inner ifFalse: [^found]
+      ] value;
+      _ -> nil
+    ]
+    // Catalina's Listener puts the transport's reason in its message only.
+    prefix := "Listener could not open its sockets: #"
+    (error message startsWith: prefix) ifTrue: [^(error message drop: prefix size) asAtom]
+    error

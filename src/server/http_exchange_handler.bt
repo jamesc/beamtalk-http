@@ -1,0 +1,23 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// HttpExchangeHandler — what `HTTPServer` gives Buccaneer as its handler:
+/// a value answering `call:`, holding the package user's handler.
+///
+/// It is a value and not a block on purpose. A block belongs to the version
+/// of the module that made it, so once that class has been reloaded twice
+/// its code is gone and every request would fail. A message finds the
+/// current code.
+sealed typed Value subclass: HttpExchangeHandler
+  /// The handler `HTTPServer` was started with.
+  field: handler :: Object = nil
+  /// `HttpExchangeAdapter handlerKind:`'s verdict on it, decided once at
+  /// start and not per request (BT-4466).
+  field: kind :: Symbol = #block
+
+  class for: handler :: Object -> HttpExchangeHandler =>
+    self handler: handler kind: (HttpExchangeAdapter handlerKind: handler)
+
+  /// Serve one request (Buccaneer's `ExchangeHandler`).
+  call: ex :: Exchange -> Object =>
+    HttpExchangeAdapter serve: ex handler: self.handler kind: self.kind

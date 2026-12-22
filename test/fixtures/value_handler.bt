@@ -1,0 +1,21 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// A service as a handler value, the form the README recommends: it builds
+/// its router and plug chain per request, so no block outlives one.
+typed Value subclass: ValueHandler
+  field: greeting :: String = "hello"
+
+  handle: request :: HTTPRequest -> HTTPResponse =>
+    chain := PlugChain
+      chain: #(RequestLogger new)
+      handler: [:req :: HTTPRequest | self router handle: req]
+    chain value: request
+
+  router -> HTTPRouter =>
+    HTTPRouter routes: #(
+      HTTPRoute get: "/users/:id" handler: [:req :: HTTPRequest | self greet: req]
+    )
+
+  greet: req :: HTTPRequest -> HTTPResponse =>
+    HTTPResponse new: #{#status => 200, #body => "{self.greeting} {req param: "id"}"}

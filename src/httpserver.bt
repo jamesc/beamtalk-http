@@ -1,37 +1,38 @@
 // Copyright 2026 James Casey
 // SPDX-License-Identifier: Apache-2.0
 
-/// Anything `HTTPServer start:handler:` accepts as a request handler: a
-/// plain block, an actor conforming to `HTTPHandler`, or a compiled
-/// `HTTPRouter`.
+/// Anything `HTTPServer start:handler:` accepts as a request handler: an
+/// object answering `handle:` (`HTTPHandler`, a value or an actor), a
+/// compiled `HTTPRouter`, or a plain block.
 ///
-/// These two forms have different state-visibility semantics:
+/// | Handler | Runs in | Sees | After its class is reloaded twice |
+/// |---|---|---|---|
+/// | Value answering `handle:` | the connection process | its fields | runs the current code |
+/// | `HTTPHandler` actor | the actor's process, one request at a time | its live state | runs the current code |
+/// | Block, `HTTPRouter`, `PlugChain` | the connection process | what the block captured | every request is a 500 |
 ///
-/// - A **block** (or a compiled `HTTPRouter`, which dispatches to blocks
-///   internally) is invoked as a direct function call inside the
-///   connection process that received the request, with no actor
-///   mailbox involved. Any `self.field` the block closes over is
-///   whatever was captured when the block/route table was built; it is
-///   never re-read later, even if the actor's real state changes
-///   afterward (including `attachX:`-style dependency injection
-///   performed after `start:handler:` has already run). A `PlugChain`'s
-///   composed handler is a block, so it inherits this too. The engine's
-///   `Exchange` handles are owner-bound: a block that hands the request
-///   off to another process gets a `NotOwner` error there instead.
-/// - An **`HTTPHandler`** actor is invoked via a genuine actor message
-///   send (`handle:`), which runs inside the actor's own process — so
-///   `self.field` reads are always current and further actor calls behave
-///   normally.
+/// **Use a value for a service**, anything that stays up while its code is
+/// upgraded. A block belongs to the version of the module that made it, and
+/// the VM keeps two versions: the second reload of that class removes the
+/// block's code. A `handle:` send looks the method up each time. Such a
+/// value can still route: it builds its `HTTPRouter` or `PlugChain` per
+/// request (see `HTTPRouter`).
 ///
-/// Use a block/router for stateless request handling; back a route with an
-/// `HTTPHandler` actor when it needs live or post-startup-configurable
-/// state.
+/// Use an actor when the handler needs live state. `self.field` in a block
+/// is what it was when the block was made and is never re-read, so state
+/// attached to an actor after `start:handler:` stays invisible to a block.
+/// A value can also hold an actor and ask it.
+///
+/// Use a block or a router in scripts and tests, or to stream a request
+/// body: a `handle:` handler gets the whole body read before it is called,
+/// so `req readChunk` has nothing left for it. The `Exchange` handles are
+/// owner-bound: using one in another process raises `NotOwner`.
 type HTTPHandlerLike = Block(HTTPRequest, HTTPResponse) | HTTPHandler | HTTPRouter
 
 /// The options `HTTPServer start:handler:options:` accepts. A closed
 /// shape: a misspelt key or wrong value type in a literal is reported at
 /// the call site. See `start:handler:options:` for one bullet per key.
-type HttpServerOptions = #{?#bind => String}
+type HttpServerOptions = #{?#bind => String, ?#owner => Actor | Pid}
 
 /// HTTPServer — HTTP server actor for Beamtalk, served by Buccaneer.
 ///
@@ -40,18 +41,38 @@ type HttpServerOptions = #{?#bind => String}
 /// ephemeral port 0), dispatch incoming requests to a handler through
 /// `HttpExchangeAdapter`, and stop the engine when the actor stops.
 ///
-/// The handler may be a block receiving an `HTTPRequest` and returning
-/// an `HTTPResponse`, an actor conforming to the `HTTPHandler` protocol
-/// (responding to `handle:`), or a compiled `HTTPRouter`. Anything the
+/// The handler may be a value or actor conforming to the `HTTPHandler`
+/// protocol (responding to `handle:`), a block receiving an `HTTPRequest`
+/// and returning an `HTTPResponse`, or a compiled `HTTPRouter`. Use a value
+/// for a service: see `HTTPHandlerLike`. Anything the
 /// handler answers that is not an `HTTPResponse` is a 500, as is any
 /// raise. Request bodies read with `req body` are capped at 8 MB (413).
 ///
 /// Until 0.3.0 the server ran on cowboy by default. The CHANGELOG lists
 /// the behaviour differences from the cowboy server.
 ///
-/// As an Actor, HTTPServer can be supervised for automatic restart on
-/// failure and integrates with the standard Actor lifecycle (`stop`,
-/// `isAlive`, `monitor`).
+/// ## Lifetime
+/// The port is bound for as long as this actor lives: it closes when the
+/// actor stops, crashes or is killed, and the actor ends if the engine does.
+///
+/// The process that called `start:handler:` can end without the server
+/// ending. To tie the two:
+///
+/// - `#owner => self` in the options: the server stops when that actor
+///   ends, for whatever reason (a stop, a crash or a kill).
+/// - Supervise it: `HTTPServer supervisionSpec withId: #http withRestart:
+///   #permanent withArgs: #{ #port => 8080, #handler => handler }` as a child
+///   of a `Supervisor` (the arguments are `port`, `handler` and `bind`).
+///
+/// ```beamtalk
+/// Actor subclass: Dashboard
+///   late state: server :: HTTPServer
+///
+///   initialize -> Nil =>
+///     self.server := HTTPServer start: 8080 handler: DashboardHandler new
+///       options: #{ #owner => self }
+///     nil
+/// ```
 ///
 /// ## Examples
 /// ```beamtalk
@@ -78,14 +99,21 @@ type HttpServerOptions = #{?#bind => String}
 /// @see HTTPClient (for making HTTP requests)
 /// @see HTTPRequest (for incoming request objects)
 /// @see HTTPResponse (for building response objects)
-typed Actor subclass: HTTPServer
+typed Server subclass: HTTPServer
   state: port :: Integer = 0
   state: handler :: HTTPHandlerLike | Nil = nil
   state: bind :: String = "127.0.0.1"
+  // Whose end ends this server, and the monitor on it.
+  state: owner :: Actor | Pid | Nil = nil
+  state: ownerMonitor :: Reference | Nil = nil
+  // A spawn that fails keeps only a text of what `initialize` raised, so
+  // `start:handler:options:` has it kept here and raises it itself.
+  state: keepStartError :: Boolean = false
+  state: startError :: Exception | Nil = nil
   state: server :: ServerSupervisor | Nil = nil
   // `listenerInfo` answers `{ip, port}` with the port as
   // `Integer | Binary` (Binary only for Unix sockets, which never bind
-  // here); `initialize` checks it is the Integer port before storing it.
+  // here); `listen` checks it is the Integer port before storing it.
   state: actualPort :: Integer = 0
 
   /// Start an HTTP server on the given port with a handler block or actor.
@@ -103,8 +131,11 @@ typed Actor subclass: HTTPServer
     self start: port handler: handler options: #{}
 
   /// Start an HTTP server with additional options. The handler is
-  /// validated before the server starts: a block, an `HTTPRouter`, or
-  /// an actor responding to `handle:`.
+  /// validated before the server starts: a value or actor responding to
+  /// `handle:`, a block, or an `HTTPRouter`.
+  ///
+  /// Raises an `HTTPServerStartError` if it can't start; its `reason` says
+  /// why and on which address, as in `{#eaddrinuse, "127.0.0.1", 8080}`.
   ///
   /// ## Arguments
   /// - `port` (Integer) — the port to listen on (`0` for an ephemeral port).
@@ -114,6 +145,8 @@ typed Actor subclass: HTTPServer
   /// ## Options
   /// - `#bind` (String, default `"127.0.0.1"`) — IP address to bind to; v4 dotted quads and IPv6
   ///   (with `::` compression).
+  /// - `#owner` (Actor | Pid, default none) — the server stops when this process ends, for whatever
+  ///   reason.
   ///
   /// ## Examples
   /// ```beamtalk
@@ -124,14 +157,20 @@ typed Actor subclass: HTTPServer
       handler: handler :: HTTPHandlerLike
       options: opts :: HttpServerOptions -> HTTPServer =>
     self checkHandler: handler
-    self spawnWith: #{
+    srv := self spawnWith: #{
       #port => port,
       #handler => handler,
-      #bind => (opts at: #bind ifAbsent: ["127.0.0.1"])
+      #bind => (opts at: #bind ifAbsent: ["127.0.0.1"]),
+      #owner => (opts at: #owner ifAbsent: [nil]),
+      #keepStartError => true
     }
+    failure := srv startError
+    failure isNil ifTrue: [^srv]
+    srv stop
+    failure signal
 
   /// Raise a `type_error` unless `handler` is a block, an `HTTPRouter`
-  /// or an actor responding to `handle:`.
+  /// or an object responding to `handle:`.
   class checkHandler: handler :: Object -> Nil =>
     ((handler isKindOf: Block)
       or: [(handler isKindOf: HTTPRouter) or: [handler respondsTo: #handle:]]
@@ -141,32 +180,64 @@ typed Actor subclass: HTTPServer
           signalKind: #type_error
           class: #HTTPServer
           selector: #start:handler:options:
-          hint: "Invalid HTTP handler; expected a block, HTTPRouter or handle: actor"
+          hint: "Invalid HTTP handler; expected an object answering handle:, a block or an HTTPRouter"
       ]
     nil
 
   initialize -> Nil =>
-    h := self.handler
-    // Decided once here, not per request (BT-4466).
-    kind := HttpExchangeAdapter handlerKind: h
+    [self listen]
+      on: Exception
+      do: [:e |
+        failure := HTTPServerStartError from: e bind: self.bind port: self.port
+        self.keepStartError ifFalse: [failure signal]
+        self.startError := failure
+      ]
+    nil
+
+  listen -> Nil =>
     {ip, inet6} := HttpExchangeAdapter parseBind: self.bind
     srv := (Buccaneer start: #{
       #port => self.port,
       #ip => ip,
       #inet6 => inet6,
       #startupLog => false,
-      #handler => [:ex :: Exchange | HttpExchangeAdapter serve: ex handler: h kind: kind]
+      #handler => (HttpExchangeHandler for: self.handler)
     }
     ) unwrap
     self.server := srv
+    self tieTo: srv
     info := srv listenerInfo unwrap
     ((info isKindOf: Tuple) and: [info size =:= 2])
-      ifFalse: [Error signal: "Buccaneer listenerInfo changed shape; update HTTPServer>>initialize"]
+      ifFalse: [Error signal: "Buccaneer listenerInfo changed shape; update HTTPServer>>listen"]
     port := info at: 2
     (port isKindOf: Integer) ifFalse: [
-      Error signal: "Buccaneer listenerInfo port is not an Integer; update HTTPServer>>initialize"
+      Error signal: "Buccaneer listenerInfo port is not an Integer; update HTTPServer>>listen"
     ]
     self.actualPort := port
+    owner := self.owner
+    owner isNil ifFalse: [self.ownerMonitor := owner monitor]
+    nil
+
+  /// Link the engine to this actor, so that neither outlives the other.
+  /// `Buccaneer start:` ran in this process, which makes this the engine's
+  /// OTP parent, and a supervisor shuts down when its parent's exit reaches
+  /// it, a kill included. The stdlib has no method for a link, and
+  /// a `Supervisor` doesn't answer its pid itself.
+  tieTo: engine :: ServerSupervisor -> Nil =>
+    root := (ProcessNavigation from: engine) unwrap tree root
+    root isNil ifTrue: [Error signal: "The server engine ended while it was starting"]
+    Erlang erlang link: root pid
+    nil
+
+  /// Why `start:handler:options:` failed (internal).
+  startError -> Exception | Nil => self.startError
+
+  /// The owner has ended: so does this server.
+  handleInfo: msg :: Object -> Nil =>
+    msg match: [
+      {#DOWN, ref, _, _, _} -> ref =:= self.ownerMonitor ifTrue: [self stopWith: #shutdown];
+      _ -> nil
+    ]
     nil
 
   /// Return the TCP port this server is listening on.

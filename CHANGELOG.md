@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased: server lifetime, start errors and hot reload
+
+- **The port ends with the server.** When an `HTTPServer` actor was killed,
+  its engine kept listening. The two are now linked, so the port is freed
+  however the actor ends, and the actor ends if its engine does.
+- **`#owner => anActorOrPid`** (new option): the server stops when that
+  process ends, by a stop, a crash or a kill. Without it a server still
+  outlives the process that started it.
+- **`HTTPServerStartError`** (new): what `start:handler:` raises when it
+  can't start. Its `reason` is `{cause, bind, port}`, such as
+  `{#eaddrinuse, "127.0.0.1", 8080}`. It is an `InstantiationError`, so code
+  that catches that class still does; its `kind` is `#signal`.
+- **A server survives reloads of `HTTPServer` itself.** It held a block of its
+  own class, so after two reloads every request was a 500, whatever the
+  handler. The docs now recommend a value answering `handle:` for services,
+  because a handler block has the same limit.
+- **`HTTPRouter handle:`** (new): a router answers a request, so such a value
+  can build its routes per request.
+- `HTTPServer` is now a `Server` (a subclass of `Actor`).
+
 ## 0.3.11
 
 Patch release. Builds on Buccaneer 0.1.11 (with Catalina 0.2.10 and hpack 0.1.2) and Mint 0.2.3, so beamtalk-http resolves with the current versions of its server and client stacks. Through Catalina 0.2.10, a server connection's idle read timeout no longer fires up to 1 ms early. No API change.

@@ -54,6 +54,31 @@
 /// ]
 /// ```
 ///
+/// ## Routers in a long-running service
+///
+/// A router holds blocks, and a block belongs to the version of the class
+/// that made it: once that class has been reloaded twice, every request to
+/// the route is a 500. A service that is upgraded while it runs is a value
+/// answering `handle:` that builds its router per request, so the blocks
+/// are always the current ones:
+///
+/// ```beamtalk
+/// Value subclass: UserService
+///   field: store :: Object = nil
+///
+///   handle: request :: HTTPRequest -> HTTPResponse => self router handle: request
+///
+///   router -> HTTPRouter =>
+///     HTTPRouter routes: #(
+///       HTTPRoute get: "/users/:id" handler: [:req | self show: req]
+///     )
+///
+///   show: req :: HTTPRequest -> HTTPResponse =>
+///     HTTPResponse new: #{ #status => 200, #body => (req param: "id") }
+///
+/// srv := HTTPServer start: 8080 handler: (UserService store: store)
+/// ```
+///
 /// ## A note on `self` inside route handler blocks
 ///
 /// Route handler blocks are invoked outside the owning actor's process
@@ -186,6 +211,13 @@ sealed typed Value subclass: HTTPRouter
     ]
     rest isEmpty ifTrue: [params] ifFalse: [nil]
 
+  class plain: status :: Integer body: text :: String -> HTTPResponse =>
+    HTTPResponse new: #{
+      #status => status,
+      #headers => #(#("content-type", "text/plain")),
+      #body => text
+    }
+
   /// Match a method and path against this router's compiled routes.
   ///
   /// Answers `{#ok, handler, params}` for the first route whose pattern
@@ -212,6 +244,30 @@ sealed typed Value subclass: HTTPRouter
       ]
     ]
     pathMatched ifTrue: [#method_not_allowed] ifFalse: [#not_found]
+
+  /// Answer `request` with the first route that matches it: its handler
+  /// gets the request with the path parameters in `params`. No match is a
+  /// 404 (or the `notFound:` handler's answer), and a match for another
+  /// method a 405.
+  ///
+  /// `HTTPServer` sends this for a router it was started with. A service
+  /// sends it to a router it builds per request (see "Routers in a
+  /// long-running service" above).
+  ///
+  /// ## Examples
+  /// ```beamtalk
+  /// handle: request :: HTTPRequest -> HTTPResponse => self router handle: request
+  /// ```
+  handle: request :: HTTPRequest -> HTTPResponse =>
+    (self match: request method path: request path) match: [
+      {#ok, h, params} -> h value: (request withParams: params);
+      #method_not_allowed -> HTTPRouter plain: 405 body: "Method Not Allowed";
+      _ -> self notFound: request
+    ]
+
+  notFound: request :: HTTPRequest -> HTTPResponse =>
+    custom := self.notFoundHandler
+    custom isNil ifTrue: [HTTPRouter plain: 404 body: "Not Found"] ifFalse: [custom value: request]
 
   /// Human-readable representation: "an HTTPRouter(6 routes)".
   printString -> String =>

@@ -1,0 +1,15 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// An actor that starts an `HTTPServer`, tied to itself with `#owner`
+/// unless `tied` is false.
+typed Actor subclass: ServerOwner
+  state: tied :: Boolean = true
+  late state: server :: HTTPServer
+
+  initialize -> Nil =>
+    options :: HttpServerOptions := self.tied ifTrue: [#{#owner => self}] ifFalse: [#{}]
+    self.server := HTTPServer start: 0 handler: ValueHandler new options: options
+    nil
+
+  server -> HTTPServer => self.server

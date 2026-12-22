@@ -17,6 +17,15 @@
 ///   handler: [:req | HTTPResponse new: #{ #status => 200, #body => "ok" }]
 /// ```
 ///
+/// The chain is a block, so it stops working once `PlugChain` or the class
+/// that made `handler` has been reloaded twice. A service builds the chain
+/// per request, in a value answering `handle:`:
+///
+/// ```beamtalk
+/// handle: request :: HTTPRequest -> HTTPResponse =>
+///   (PlugChain chain: #(LoggerPlug new) handler: [:req | self answer: req]) value: request
+/// ```
+///
 /// @see Plug (the protocol each element of `plugs` implements)
 sealed typed Value subclass: PlugChain
 
