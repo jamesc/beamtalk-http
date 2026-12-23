@@ -143,6 +143,19 @@ TestCase subclass: HTTPServerLifetimeTest
     e := self startError: 0 bind: "localhost"
     self assert: e reason equals: {#einval, "localhost", 0}
 
+  // beamtalk#7016 makes a failed start answer the nested exception as its
+  // `reason`; built by hand so that an older build tests it too.
+  testCauseIsReadThroughANestedReason =>
+    inner := (Result tryDo: [Error signal: "Listener could not open its sockets: #eaddrinuse"]
+    ) error
+    outer := (Result tryDo: [Error signal: "could not start" reason: inner]) error
+    self assert: (HTTPServerStartError causeOf: outer) equals: #eaddrinuse
+
+  testCauseWithNoNameIsTheOriginalError =>
+    inner := (Result tryDo: [Error signal: "boom"]) error
+    outer := (Result tryDo: [Error signal: "could not start" reason: inner]) error
+    self assert: (HTTPServerStartError causeOf: outer) message equals: "could not start"
+
   // Code written for 0.3.11 catches this class.
   testStartErrorIsAnInstantiationError =>
     caught := [HTTPServer start: 0 handler: self handler options: #{#bind => "192.0.2.1"}]

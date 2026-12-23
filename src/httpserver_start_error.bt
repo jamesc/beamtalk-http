@@ -39,18 +39,21 @@ typed InstantiationError subclass: HTTPServerStartError
         reason: {cause, bind, port}
     ] on: HTTPServerStartError do: [:raised | raised]
 
-  /// The innermost reason recorded in `error`, or `error` itself.
+  /// The innermost reason recorded in `error`, or `error` itself. A failed
+  /// start nests errors, each holding the next as its `reason` or, before
+  /// beamtalk#7016, as `#cause` in its `details`.
   class causeOf: error :: Exception -> Object =>
     recorded := error reason
-    recorded isNil ifFalse: [^recorded]
-    (error details at: #cause ifAbsent: [nil]) match: [
+    nested := recorded ifNil: [error details at: #cause ifAbsent: [nil]]
+    nested match: [
       inner :: Exception -> [
         found := self causeOf: inner
         found =:= inner ifFalse: [^found]
       ] value;
-      _ -> nil
+      _ -> recorded ifNotNil: [^recorded]
     ]
-    // Catalina's Listener puts the transport's reason in its message only.
+    // Catalina's Listener puts the transport's reason in its message only, so
+    // no `reason` holds it. This can go once Catalina signals it as one.
     prefix := "Listener could not open its sockets: #"
     (error message startsWith: prefix) ifTrue: [^(error message drop: prefix size) asAtom]
     error

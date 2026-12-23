@@ -514,6 +514,10 @@ TestCase subclass: HttpExchangeAdapterTest
     bad do: [:each | self assert: (Result tryDo: [HttpExchangeAdapter parseBind: each]) isError]
 
   testBindIpv6 =>
+    ((MintHTTP1 bare: ((Erlang gen_tcp) listen: 0 with: #(#inet6, {#ip, {0, 0, 0, 0, 0, 0, 0, 1}}))
+    ) isError
+    )
+      ifTrue: [^self skip: "this machine has no IPv6 loopback"]
     self.srv := self
       startBuccaneer: [:req | HTTPResponse new: #{#status => 200, #body => "v6"}]
       options: #{#bind => "::1"}
