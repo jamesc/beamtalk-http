@@ -50,8 +50,10 @@ TestCase subclass: HTTPClientTransportErrorTest
     self assert: reason equals: {#econnrefused, #connect}
 
   testConnectTimeout =>
+    // The kernel completes the TCP connect from the backlog; the TLS
+    // handshake, still part of connecting, gets no answer.
     {listener, port} := self listen
-    e := self errorOf: "http://127.0.0.1:{port}/" timeout: 0
+    e := self errorOf: "https://127.0.0.1:{port}/" timeout: 500
     (Erlang gen_tcp) close: listener
     self assert: e reason equals: {#timeout, #connect}
     self assert: e message equals: "Could not open connection (#timeout)"

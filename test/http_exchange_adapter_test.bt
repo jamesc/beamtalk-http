@@ -514,6 +514,7 @@ TestCase subclass: HttpExchangeAdapterTest
     bad do: [:each | self assert: (Result tryDo: [HttpExchangeAdapter parseBind: each]) isError]
 
   testBindIpv6 =>
+    LoopbackProbe ipv6Available ifFalse: [^self skip: "this machine has no IPv6 loopback"]
     self.srv := self
       startBuccaneer: [:req | HTTPResponse new: #{#status => 200, #body => "v6"}]
       options: #{#bind => "::1"}

@@ -1,0 +1,12 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// Whether this machine can bind `::1`, so a test that needs it can skip.
+Object subclass: LoopbackProbe
+
+  class ipv6Available -> Boolean =>
+    opened := MintHTTP1
+      bare: ((Erlang gen_tcp) listen: 0 with: #(#inet6, {#ip, {0, 0, 0, 0, 0, 0, 0, 1}}))
+    opened isError ifTrue: [^false]
+    (Erlang gen_tcp) close: opened value
+    true

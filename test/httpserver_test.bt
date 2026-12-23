@@ -301,6 +301,7 @@ TestCase subclass: HTTPServerTest
 
   // ===== IPv6 dialing =====
   testClientDialsIpv6Literal =>
+    LoopbackProbe ipv6Available ifFalse: [^self skip: "this machine has no IPv6 loopback"]
     self.srv := HTTPServer
       start: 0
       handler: [:req | HTTPResponse new: #{#status => 200, #body => "v6dial"}]
