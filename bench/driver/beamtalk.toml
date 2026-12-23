@@ -8,4 +8,3 @@ description = "Client load-bench driver for BT-4546 (not published)"
 
 [dependencies]
 http = { path = "../.." }
-mint = "0.1.0"

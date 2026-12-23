@@ -12,16 +12,13 @@ workers' raw samples files.
 ```bash
 just bench                                # every row, 3 rounds x 5 s
 just bench --rounds 1 --duration 1000 --warmup 300 --rows oneshot-get-c1,persistent-get-c1
-just bench --impls mint,gun               # plus gun baseline rows
 just bench --only h2                      # substring filter on row names
 just bench-smoke                          # 1 round x 1 s on the smoke rows (CI)
 ```
 
 Neither is part of `just test`; CI runs `bench-smoke` non-blocking.
-Needs `beamtalk` and python3 on `PATH`. Gun rows build a scratch
-worktree of the pre-mint tree at `GUN_REV` (default `fc6ac6c`; network
-on the first run for the gun Hex dependency); a failed gun build skips
-gun rows with a message. Baseline numbers live in [RESULTS.md](RESULTS.md).
+Needs `beamtalk` and python3 on `PATH`. Baseline numbers live in
+[RESULTS.md](RESULTS.md).
 
 `bench/run.sh` builds everything, then runs one row × round per driver
 invocation: `bench/driver` starts a fresh local `HTTPServer`
@@ -29,7 +26,7 @@ invocation: `bench/driver` starts a fresh local `HTTPServer`
 `BenchWorker` actor per connection, and writes raw per-request latencies
 to `_build/bench/raw-<stamp>/<row>.<impl>.r<round>/`. `bench/report.py`
 renders `_build/bench/REPORT.md` (per-round figures plus per-row medians
-with min-max spread and gun/mint ratios).
+with min-max spread).
 
 ## Rows
 
@@ -56,33 +53,19 @@ throughput-at-concurrency lives on the persistent rows. There are no
 uncapped-churn rows on purpose: on loopback they would measure the OS
 port budget, not the client.
 
-Every round measures every row once per impl, back to back, rotating
-which row goes first; each measurement starts a fresh server. The
-report gives every round, the medians, each side's spread (min-max over
-the rounds) and gun/mint ratios where both ran.
+Every round measures every row once, back to back, rotating which row
+goes first; each measurement starts a fresh server. The report gives
+every round, the medians and their spread (min-max over the rounds).
 
-There are no TLS rows: `HTTPServer` has no TLS option, so neither
-backend can serve them locally.
-
-## Gun rows
-
-`--impls mint,gun` additionally measures the pre-mint tree at `GUN_REV`
-for release-over-release context (each impl runs its own tree's server,
-so gun rows compare stacks, not clients). Gun rows are opt-in, not
-default, for two reasons: the gun stack is deleted, so its numbers are
-context only; and the old stack churns connections an order of
-magnitude harder under this harness (a single persistent-c1 run left
-~13k TIME_WAIT behind), which saturates the loopback port table and
-invalidates the mint rows sharing the run. If you run gun rows, run
-them as a separate invocation on a drained table and read them
-accordingly. The gun-vs-mint parity gate for the BT-4530 merge was met
-earlier by the sequential smoke, not by this harness.
+There are no TLS rows: `HTTPServer` has no TLS option, so it can't
+serve them locally.
 
 ## Caveats
 
 - Clients and server share one VM (and its schedulers); buccaneer's
   harness isolates them in peer VMs. Rows compare backends under
-  identical conditions, so ratios hold — read absolutes accordingly.
+  identical conditions, so ratios between rows hold — read absolutes
+  accordingly.
 - The machine is usually shared. Compare within the rounds' spread.
 - Program arguments arrive as Binaries, not Strings (they never `=:=`
   or hash alike): the driver normalizes to text once in `parseArgs:`.
