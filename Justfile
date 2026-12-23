@@ -37,7 +37,7 @@ bench *ARGS:
 
 # One short bench round on the smoke rows, as CI runs it (non-blocking)
 bench-smoke:
-    bench/run.sh --impls mint --rows oneshot-get-c1,persistent-get-c1 --rounds 1 --duration 1000 --warmup 300
+    bench/run.sh --rows oneshot-get-c1,persistent-get-c1 --rounds 1 --duration 1000 --warmup 300
 
 # Tag a release from beamtalk.toml version
 release:
