@@ -35,7 +35,8 @@ type HTTPHandlerLike = Block(HTTPRequest, HTTPResponse) | HTTPHandler | HTTPRout
 type HttpServerOptions = #{
   ?#bind => String,
   ?#owner => Actor | Pid,
-  ?#errorResponse => HTTPErrorResponder
+  ?#errorResponse => HTTPErrorResponder,
+  ?#bodyTimeout => Integer
 }
 
 /// HTTPServer — HTTP server actor for Beamtalk, served by Buccaneer.
@@ -50,7 +51,8 @@ type HttpServerOptions = #{
 /// and returning an `HTTPResponse`, or a compiled `HTTPRouter`. Use a value
 /// for a service: see `HTTPHandlerLike`. Anything the
 /// handler answers that is not an `HTTPResponse` is a 500, as is any
-/// raise. Request bodies read with `req body` are capped at 8 MB (413).
+/// raise. Request bodies read with `req body` are capped at 8 MB (413) and
+/// must arrive within 60 s (408; the `#bodyTimeout` option).
 ///
 /// Until 0.3.0 the server ran on cowboy by default. The CHANGELOG lists
 /// the behaviour differences from the cowboy server.
@@ -67,7 +69,7 @@ type HttpServerOptions = #{
 /// - Supervise it: `HTTPServer supervisionSpec withId: #http withRestart:
 ///   #permanent withArgs: #{ #port => 8080, #handler => handler }` as a child
 ///   of a `Supervisor` (the arguments are `port`, `handler`,
-///   `bind` and `errorResponse`).
+///   `bind`, `errorResponse` and `bodyTimeout`).
 ///
 /// ```beamtalk
 /// Actor subclass: Dashboard
@@ -109,6 +111,7 @@ typed Server subclass: HTTPServer
   state: handler :: HTTPHandlerLike | Nil = nil
   state: bind :: String = "127.0.0.1"
   state: errorResponse :: HTTPErrorResponder | Nil = nil
+  state: bodyTimeout :: Integer = 60000
   // Whose end ends this server, and the monitor on it.
   state: owner :: Actor | Pid | Nil = nil
   state: ownerMonitor :: Reference | Nil = nil
@@ -156,7 +159,11 @@ typed Server subclass: HTTPServer
   /// - `#owner` (Actor | Pid, default none) — the server stops when this process ends, for whatever
   ///   reason.
   /// - `#errorResponse` (HTTPErrorResponder, default none) — shapes the answers the server gives by
-  ///   itself (400, 413, 500, and a router's 404 and 405); see `HTTPServerAnswer`.
+  ///   itself (400, 408, 413, 500, and a router's 404 and 405); see `HTTPServerAnswer`.
+  /// - `#bodyTimeout` (Integer, default `60000`) — how long, in milliseconds, a whole request body
+  ///   of at most 8 MB may take to arrive when the server or `req body` reads it; a slower one
+  ///   answers 408. An 8 MB upload in 60 s needs about 1.1 Mbit/s. `req readChunk` is not held to
+  ///   it: each read has its own time limit there.
   ///
   /// ## Examples
   /// ```beamtalk
@@ -173,6 +180,7 @@ typed Server subclass: HTTPServer
       #bind => (opts at: #bind ifAbsent: ["127.0.0.1"]),
       #owner => (opts at: #owner ifAbsent: [nil]),
       #errorResponse => (opts at: #errorResponse ifAbsent: [nil]),
+      #bodyTimeout => (opts at: #bodyTimeout ifAbsent: [60000]),
       #keepStartError => true
     }
     failure := srv startError
@@ -216,6 +224,7 @@ typed Server subclass: HTTPServer
         for: self.handler
         server: self
         errorResponse: self.errorResponse
+        bodyTimeout: self.bodyTimeout
       )
     }
     ) unwrap

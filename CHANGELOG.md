@@ -2,6 +2,18 @@
 
 ## Unreleased: server lifetime, start errors and hot reload
 
+- **Change in behaviour: a whole request body must arrive within 60 s** when
+  the server or `req body` reads it (with Buccaneer's `readAll:`). Before,
+  only each read was limited, so an 8 MB upload at under about 1.1 Mbit/s no
+  longer goes through by default. The new `#bodyTimeout` option of
+  `HTTPServer` (milliseconds) sets the limit. `req readChunk` is not held to
+  it.
+- **A request body that does not arrive in time answers 408**, shaped by
+  `#errorResponse` with the new reason `#bodyTimeout`, and closes the
+  connection. It answered 500 before. An `#errorResponse` block that matches
+  every `HTTPServerAnswerReason` needs the new case.
+- **An upload over 16 KiB over HTTP/2 goes through** (with the same Buccaneer
+  release); it answered 413.
 - **A failed client request keeps its cause.** `HTTPClient` now answers an
   `HTTPTransportError` (an `Error`) whose `reason` is `{cause, phase}`, such
   as `{#econnrefused, #connect}` or `{#timeout, #request}`, so a caller need

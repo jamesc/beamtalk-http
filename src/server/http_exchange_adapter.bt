@@ -31,7 +31,13 @@ typed Object subclass: HttpExchangeAdapter
   /// Decides the handler's shape on every call; `HTTPServer` decides it
   /// once at start and calls `serve:handler:kind:server:` instead.
   class serve: ex :: Exchange handler: handler :: Object -> Object =>
-    self serve: ex handler: handler kind: (self handlerKind: handler) server: nil errorResponse: nil
+    self
+      serve: ex
+      handler: handler
+      kind: (self handlerKind: handler)
+      server: nil
+      errorResponse: nil
+      bodyTimeout: 60000
 
   /// `serve:handler:` with the handler's shape already decided by
   /// `handlerKind:`, so a request does no `isKindOf:` checks on it.
@@ -42,8 +48,9 @@ typed Object subclass: HttpExchangeAdapter
       handler: handler :: Object
       kind: kind :: Symbol
       server: server :: HTTPServer | Nil
-      errorResponse: responder :: HTTPErrorResponder | Nil -> Object =>
-    [self respond: ex handler: handler kind: kind errorResponse: responder]
+      errorResponse: responder :: HTTPErrorResponder | Nil
+      bodyTimeout: ms :: Integer -> Object =>
+    [self respond: ex handler: handler kind: kind errorResponse: responder bodyTimeout: ms]
       on: Exception
       do: [:e |
         ((e isKindOf: TransportError) or: [e isKindOf: HTTPError]) ifTrue: [e pass]
@@ -86,7 +93,8 @@ typed Object subclass: HttpExchangeAdapter
   class respond: ex :: Exchange
       handler: handler :: Object
       kind: kind :: Symbol
-      errorResponse: responder :: HTTPErrorResponder | Nil -> Object =>
+      errorResponse: responder :: HTTPErrorResponder | Nil
+      bodyTimeout: ms :: Integer -> Object =>
     query := QueryParser parse: ex query
     query isNil ifTrue: [
       ^self
@@ -110,7 +118,7 @@ typed Object subclass: HttpExchangeAdapter
     preRead := kind =:= #actor
     body := ""
     preRead ifTrue: [
-      body := self readBody: ex errorResponse: responder
+      body := self readBody: ex errorResponse: responder timeout: ms
       body isNil ifTrue: [^nil]
     ]
     req := HTTPRequest
@@ -122,6 +130,7 @@ typed Object subclass: HttpExchangeAdapter
       params: #{}
       exchange: ex
       errorResponse: responder
+      bodyTimeout: ms
     resp := self dispatch: handler kind: kind request: req
     (resp isKindOf: HTTPResponse) ifFalse: [^self send500: ex errorResponse: responder]
     // A body read before dispatch is already drained, and so is a
@@ -142,7 +151,7 @@ typed Object subclass: HttpExchangeAdapter
     // BT-4500: an exchange whose body was already read to its end (the
     // handler called `req body`) has nothing left to drain.
     (drain and: [(self bodyComplete: ex) not]) ifTrue: [
-      drained := self readRaw: ex errorResponse: req errorResponse
+      drained := self readRaw: ex errorResponse: req errorResponse timeout: req bodyTimeout
       drained isNil ifTrue: [^nil]
     ]
     file := resp file
@@ -260,8 +269,9 @@ typed Object subclass: HttpExchangeAdapter
   /// Before dispatch (actor handlers). Answers nil after sending 400 or
   /// 413 (see `readRaw:`).
   class readBody: ex :: Exchange
-      errorResponse: responder :: HTTPErrorResponder | Nil -> String | Binary | Nil =>
-    raw := self readRaw: ex errorResponse: responder
+      errorResponse: responder :: HTTPErrorResponder | Nil
+      timeout: ms :: Integer -> String | Binary | Nil =>
+    raw := self readRaw: ex errorResponse: responder timeout: ms
     raw isNil ifTrue: [^nil]
     self bodyValue: raw
 
@@ -274,8 +284,9 @@ typed Object subclass: HttpExchangeAdapter
   /// dead socket signals `TransportError` so the engine takes its quiet
   /// transport-error path instead of a 500; anything else raises.
   class readRaw: ex :: Exchange
-      errorResponse: responder :: HTTPErrorResponder | Nil -> Binary | Nil =>
-    read := [ex readAll: self maxBodyBytes]
+      errorResponse: responder :: HTTPErrorResponder | Nil
+      timeout: ms :: Integer -> Binary | Nil =>
+    read := [ex readAll: self maxBodyBytes timeout: ms]
       on: HTTPError
       do: [:e |
         self
@@ -292,6 +303,10 @@ typed Object subclass: HttpExchangeAdapter
       // the Exchange, not nil — a second send would raise AlreadySent).
       read error =:= #body_too_large ifTrue: [
         self send413: ex errorResponse: responder
+        ^nil
+      ]
+      read error =:= #timeout ifTrue: [
+        self send408: ex errorResponse: responder
         ^nil
       ]
       read error =:= #closed
@@ -349,6 +364,15 @@ typed Object subclass: HttpExchangeAdapter
       text: "Bad Request: " ++ why
       errorResponse: responder
 
+  /// 408 for a body that did not arrive in time.
+  class send408: ex :: Exchange errorResponse: responder :: HTTPErrorResponder | Nil -> Object =>
+    self
+      sendOwn: ex
+      status: 408
+      reason: #bodyTimeout
+      text: "Request Timeout"
+      errorResponse: responder
+
   class send413: ex :: Exchange errorResponse: responder :: HTTPErrorResponder | Nil -> Object =>
     self
       sendOwn: ex
@@ -374,7 +398,7 @@ typed Object subclass: HttpExchangeAdapter
       text: text :: String
       errorResponse: responder :: HTTPErrorResponder | Nil -> Object =>
     answer := HTTPServerAnswer status: status reason: reason text: text responder: responder
-    [self sendPlain: ex response: answer]
+    [self sendPlain: ex response: (self closing: answer status: status)]
       on: Exception
       do: [:e |
         (e isKindOf: TransportError) ifTrue: [e pass]
@@ -382,8 +406,15 @@ typed Object subclass: HttpExchangeAdapter
         HTTPServerAnswer
           logFailure: "answered a response that can't be sent: {e printString}"
           for: status
-        self sendPlain: ex response: (HTTPServerAnswer status: status text: text)
+        fallback := HTTPServerAnswer status: status text: text
+        self sendPlain: ex response: (self closing: fallback status: status)
       ]
+
+  /// A 408 also closes the connection: what is left of the body is not
+  /// waited for. (HTTP/2 drops the header.)
+  class closing: resp :: HTTPResponse status: status :: Integer -> HTTPResponse =>
+    status =:= 408 ifFalse: [^resp]
+    resp withHeaders: (resp headers ++ #(#("connection", "close")))
 
   class sendPlain: ex :: Exchange response: resp :: HTTPResponse -> Object =>
     ex sendResp: resp status headers: (self responseHeaders: resp headers) body: resp body

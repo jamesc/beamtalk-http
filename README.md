@@ -175,6 +175,7 @@ HTTPServer start: 8080 handler: HelloService new options: #{#errorResponse => js
 | 400 | `#invalidQuery` | a query key or value is not valid UTF-8, or has a bad `%` escape |
 | 400 | `#invalidHeader` | a header value is not valid UTF-8 |
 | 400 | `#invalidBody` | the request body's framing is malformed, found by the server |
+| 408 | `#bodyTimeout` | the whole body did not arrive within 60 s (`#bodyTimeout`) |
 | 413 | `#bodyTooLarge` | the body is over 8 MB, whether the handler reads it or not |
 | 500 | `#handlerFailed` | the handler raised, answered no `HTTPResponse`, or never started its stream |
 | 404 | `#notFound` | an `HTTPRouter` has no route for the path and no `notFound:` |
@@ -204,6 +205,10 @@ Request handling to know about:
 
 - `req body` is capped at 8 MB (larger bodies answer 413), while
   `req readChunk` streams past that in parts (below).
+- The whole body must also arrive within 60 s, or the request answers 408
+  and the connection closes. The `#bodyTimeout` option (milliseconds) sets
+  another limit; an 8 MB upload in 60 s needs about 1.1 Mbit/s.
+  `req readChunk` is not held to it.
 - Responses are compressed when the client asks for it: a request with
   `accept-encoding: gzip` (or `deflate`, or `zstd` on OTP 28+) gets an
   encoded body, and responses carry `vary: accept-encoding` (except

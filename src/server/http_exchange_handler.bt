@@ -18,15 +18,19 @@ sealed typed Value subclass: HttpExchangeHandler
   field: server :: HTTPServer | Nil = nil
   /// The `#errorResponse` option.
   field: errorResponse :: HTTPErrorResponder | Nil = nil
+  /// The `#bodyTimeout` option.
+  field: bodyTimeout :: Integer = 60000
 
   class for: handler :: Object
       server: server :: HTTPServer
-      errorResponse: responder :: HTTPErrorResponder | Nil -> HttpExchangeHandler =>
+      errorResponse: responder :: HTTPErrorResponder | Nil
+      bodyTimeout: ms :: Integer -> HttpExchangeHandler =>
     self
       handler: handler
       kind: (HttpExchangeAdapter handlerKind: handler)
       server: server
       errorResponse: responder
+      bodyTimeout: ms
 
   /// Serve one request (Buccaneer's `ExchangeHandler`).
   call: ex :: Exchange -> Object =>
@@ -36,3 +40,4 @@ sealed typed Value subclass: HttpExchangeHandler
       kind: self.kind
       server: self.server
       errorResponse: self.errorResponse
+      bodyTimeout: self.bodyTimeout

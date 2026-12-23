@@ -55,6 +55,8 @@ sealed typed Value subclass: HTTPRequest
   /// The server's `#errorResponse` block, so that a router, and `body`'s 413,
   /// answer as the server does (nil in hand-built requests).
   field: errorResponse :: HTTPErrorResponder | Nil = nil
+  /// The server's `#bodyTimeout`: how long `body` waits for the whole body.
+  field: bodyTimeout :: Integer = 60000
 
   /// The next part of the request body; an empty Binary means the end of
   /// the body. For block and router handlers, which run in the connection
@@ -151,7 +153,7 @@ sealed typed Value subclass: HTTPRequest
       _ -> nil
     ]
     hit isNil ifFalse: [^hit]
-    read := ex readAll: HttpExchangeAdapter maxBodyBytes
+    read := ex readAll: HttpExchangeAdapter maxBodyBytes timeout: self.bodyTimeout
     read isError ifTrue: [
       // The 413 goes out here, before raising: the adapter sees a
       // started exchange and passes the raise to the engine instead of
@@ -160,6 +162,10 @@ sealed typed Value subclass: HTTPRequest
       read error =:= #body_too_large ifTrue: [
         HttpExchangeAdapter send413: ex errorResponse: self.errorResponse
         Error signal: "request body exceeds the size limit"
+      ]
+      read error =:= #timeout ifTrue: [
+        HttpExchangeAdapter send408: ex errorResponse: self.errorResponse
+        Error signal: "request body took too long to arrive"
       ]
       read error =:= #closed
         ifTrue: [TransportError signal: "client closed connection during body read"]

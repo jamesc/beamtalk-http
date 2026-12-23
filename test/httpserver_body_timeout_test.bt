@@ -1,0 +1,60 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// The `#bodyTimeout` option: the time a whole request body may take.
+TestCase subclass: HTTPServerBodyTimeoutTest
+  field: srv = nil
+
+  tearDown =>
+    self.srv isNil ifFalse: [self.srv stop]
+    self.srv := nil
+
+  json =>
+    [:status :reason |
+      HTTPResponse new: #{#status => status, #body => "{status printString} {reason printString}"}
+    ]
+
+  start: handler =>
+    HTTPServer
+      start: 0
+      handler: handler
+      options: #{#bodyTimeout => 300, #errorResponse => self json}
+
+  /// Send the head of a POST and part of its body, then nothing; read
+  /// until the server closes the connection.
+  stall: server =>
+    client := ((Erlang gen_tcp)
+      connect: {127, 0, 0, 1}
+      with: server port
+      with: #(#binary, {#packet, #raw}, {#active, #false})
+    ) unwrap
+    (Erlang gen_tcp)
+      send: client
+      with: "POST / HTTP/1.1\r\nhost: x\r\ncontent-length: 10\r\n\r\nhel"
+    got := ""
+    open := true
+    [open] whileTrue: [
+      read := (Erlang gen_tcp) recv: client with: 0 with: 2000
+      read isError
+        ifTrue: [open := false]
+        ifFalse: [got := got concat: read value asStringUnchecked]
+    ]
+    (Erlang gen_tcp) close: client
+    got asStringUnchecked
+
+  assertTimedOut: answer =>
+    self assert: (answer startsWith: "HTTP/1.1 408")
+    self assert: (answer includesSubstring: "connection: close")
+    self assert: (answer endsWith: "408 #bodyTimeout")
+
+  testStalledBodyNobodyReads =>
+    self.srv := self start: [:req | HTTPResponse new: #{#status => 200, #body => "ok"}]
+    self assertTimedOut: (self stall: self.srv)
+
+  testStalledBodyTheHandlerReads =>
+    self.srv := self start: [:req | HTTPResponse new: #{#status => 200, #body => req body}]
+    self assertTimedOut: (self stall: self.srv)
+
+  testStalledBodyReadBeforeDispatch =>
+    self.srv := self start: EchoActor spawn
+    self assertTimedOut: (self stall: self.srv)
