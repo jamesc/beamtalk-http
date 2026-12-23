@@ -10,9 +10,10 @@
   beamtalk#7016: `HTTPServerStartError reason` held the underlying
   exception instead of the Symbol, such as `#eaddrinuse`.
 - **The cause of a failed start is no longer read from the error's text.**
-  It is the `reason` of Catalina's `ListenerError`, so it needs a Catalina
-  release that has that class (after 0.2.10). Where no error in the chain
-  records a reason, the cause is the original `Exception`.
+  It is the `reason` of Catalina's `ListenerError`, which needs Catalina
+  0.2.11; this package now builds on Buccaneer 0.1.12, which requires it.
+  Where no error in the chain records a reason, the cause is the original
+  `Exception`.
 - **The port ends with the server.** When an `HTTPServer` actor was killed,
   its engine kept listening. The two are now linked, so the port is freed
   however the actor ends, and the actor ends if its engine does.
