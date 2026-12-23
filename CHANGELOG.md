@@ -32,6 +32,10 @@
 - **`HTTPRouter handle:`** (new): a router answers a request, so such a value
   can build its routes per request.
 - `HTTPServer` is now a `Server` (a subclass of `Actor`).
+- **`#errorResponse => block`** (new option): the application shapes the
+  answers the server gives by itself (400, 413, 500, and a router's 404 and
+  405). The block gets the status and an `HTTPServerAnswerReason`. The
+  default answers are unchanged.
 
 ## 0.3.11
 

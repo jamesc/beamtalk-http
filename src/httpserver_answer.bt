@@ -1,0 +1,78 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// Why the server answers a request by itself:
+///
+/// | Reason | Status | When |
+/// |---|---|---|
+/// | `#invalidQuery` | 400 | a query key or value is not valid UTF-8, or has a bad `%` escape |
+/// | `#invalidHeader` | 400 | a header value is not valid UTF-8 |
+/// | `#invalidBody` | 400 | the request body's framing is malformed |
+/// | `#bodyTooLarge` | 413 | the body is over `HttpExchangeAdapter maxBodyBytes` |
+/// | `#handlerFailed` | 500 | the handler raised, or answered nothing that can be sent |
+/// | `#notFound` | 404 | no route of an `HTTPRouter` matches, and it has no `notFound:` |
+/// | `#methodNotAllowed` | 405 | a route matches the path but not the method |
+type HTTPServerAnswerReason =
+  | #invalidQuery | #invalidHeader | #invalidBody | #bodyTooLarge | #handlerFailed | #notFound
+  | #methodNotAllowed
+
+/// The `#errorResponse` option of `HTTPServer`: a block that gets the
+/// status and the reason and answers the `HTTPResponse` to send instead of
+/// the plain-text default.
+type HTTPErrorResponder = Block(Integer, HTTPServerAnswerReason, Object)
+
+/// HTTPServerAnswer — a response the server gives by itself, shaped by the
+/// application's `HTTPErrorResponder` when it has one.
+///
+/// The responder's answer is used only if it is an `HTTPResponse` with a
+/// 4xx or 5xx status and a plain body (no stream, file or WebSocket
+/// upgrade). If it answers anything else, or raises, the default goes out
+/// and the error is logged.
+typed Object subclass: HTTPServerAnswer
+
+  /// The response for `status` and `reason`: `responder`'s, or the default
+  /// with `text` as its body.
+  class status: status :: Integer
+      reason: reason :: HTTPServerAnswerReason
+      text: text :: String
+      responder: responder :: HTTPErrorResponder | Nil -> HTTPResponse =>
+    default := self status: status text: text
+    responder isNil ifTrue: [^default]
+    [
+      answer := responder value: status value: reason
+      (self isErrorResponse: answer)
+        ifTrue: [answer]
+        ifFalse: [
+          self
+            logFailure: "answered {answer printString}, not a plain 4xx or 5xx HTTPResponse"
+            for: status
+          default
+        ]
+    ]
+      on: Exception
+      do: [:e |
+        self logFailure: "raised {e printString}" for: status
+        default
+      ]
+
+  /// The plain-text default.
+  class status: status :: Integer text: text :: String -> HTTPResponse =>
+    HTTPResponse new: #{
+      #status => status,
+      #headers => #(#("content-type", "text/plain")),
+      #body => text
+    }
+
+  class isErrorResponse: answer :: Object -> Boolean =>
+    answer match: [
+      r :: HTTPResponse ->
+        (r status between: 400 and: 599)
+          and: [r stream isNil and: [r file isNil and: [r websocketHandler isNil]]];
+      _ -> false
+    ]
+
+  class logFailure: what :: String for: status :: Integer -> Nil =>
+    Logger
+      error: "HTTPServer #errorResponse block {what}; sent the default {status}"
+      metadata: #{#domain => #(#http)}
+    nil

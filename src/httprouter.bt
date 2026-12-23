@@ -211,13 +211,6 @@ sealed typed Value subclass: HTTPRouter
     ]
     rest isEmpty ifTrue: [params] ifFalse: [nil]
 
-  class plain: status :: Integer body: text :: String -> HTTPResponse =>
-    HTTPResponse new: #{
-      #status => status,
-      #headers => #(#("content-type", "text/plain")),
-      #body => text
-    }
-
   /// Match a method and path against this router's compiled routes.
   ///
   /// Answers `{#ok, handler, params}` for the first route whose pattern
@@ -261,13 +254,23 @@ sealed typed Value subclass: HTTPRouter
   handle: request :: HTTPRequest -> HTTPResponse =>
     (self match: request method path: request path) match: [
       {#ok, h, params} -> h value: (request withParams: params);
-      #method_not_allowed -> HTTPRouter plain: 405 body: "Method Not Allowed";
+      #method_not_allowed ->
+        HTTPServerAnswer
+          status: 405
+          reason: #methodNotAllowed
+          text: "Method Not Allowed"
+          responder: request errorResponse;
       _ -> self notFound: request
     ]
 
   notFound: request :: HTTPRequest -> HTTPResponse =>
     custom := self.notFoundHandler
-    custom isNil ifTrue: [HTTPRouter plain: 404 body: "Not Found"] ifFalse: [custom value: request]
+    custom isNil ifFalse: [^custom value: request]
+    HTTPServerAnswer
+      status: 404
+      reason: #notFound
+      text: "Not Found"
+      responder: request errorResponse
 
   /// Human-readable representation: "an HTTPRouter(6 routes)".
   printString -> String =>
