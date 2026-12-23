@@ -2,6 +2,10 @@
 
 ## Unreleased: server lifetime, start errors and hot reload
 
+- **A failed client request keeps its cause.** `HTTPClient` now answers an
+  `HTTPTransportError` (an `Error`) whose `reason` is `{cause, phase}`, such
+  as `{#econnrefused, #connect}` or `{#timeout, #request}`, so a caller need
+  not match the words of the message. The message is unchanged.
 - **The port ends with the server.** When an `HTTPServer` actor was killed,
   its engine kept listening. The two are now linked, so the port is freed
   however the actor ends, and the actor ends if its engine does.

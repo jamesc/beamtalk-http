@@ -301,7 +301,7 @@ TestCase subclass: HTTPClientUtilsTest
     self assert: e message equals: "boom"
 
   testTransportErrorAppendsReason =>
-    e := (HTTPClient transportError: "Request failed" reason: #econnrefused) error
+    e := (HTTPClient transportError: #request reason: #econnrefused) error
     self assert: (e isKindOf: Error)
     self assert: e message equals: "Request failed (#econnrefused)"
 
