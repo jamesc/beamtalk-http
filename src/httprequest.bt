@@ -52,6 +52,9 @@ sealed typed Value subclass: HTTPRequest
   /// touches the connection works only in the connection process, and
   /// raises `#not_owner` anywhere else.
   field: exchange :: Exchange | Nil = nil
+  /// The server's `#errorResponse` block, so that a router, and `body`'s 413,
+  /// answer as the server does (nil in hand-built requests).
+  field: errorResponse :: HTTPErrorResponder | Nil = nil
 
   /// The next part of the request body; an empty Binary means the end of
   /// the body. For block and router handlers, which run in the connection
@@ -155,7 +158,7 @@ sealed typed Value subclass: HTTPRequest
       // sending a second response. The message is free-form — nothing
       // matches on its text.
       read error =:= #body_too_large ifTrue: [
-        HttpExchangeAdapter send413: ex
+        HttpExchangeAdapter send413: ex errorResponse: self.errorResponse
         Error signal: "request body exceeds the size limit"
       ]
       read error =:= #closed

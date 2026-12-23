@@ -16,10 +16,23 @@ sealed typed Value subclass: HttpExchangeHandler
   field: kind :: Symbol = #block
   /// The server these requests came to.
   field: server :: HTTPServer | Nil = nil
+  /// The `#errorResponse` option.
+  field: errorResponse :: HTTPErrorResponder | Nil = nil
 
-  class for: handler :: Object server: server :: HTTPServer -> HttpExchangeHandler =>
-    self handler: handler kind: (HttpExchangeAdapter handlerKind: handler) server: server
+  class for: handler :: Object
+      server: server :: HTTPServer
+      errorResponse: responder :: HTTPErrorResponder | Nil -> HttpExchangeHandler =>
+    self
+      handler: handler
+      kind: (HttpExchangeAdapter handlerKind: handler)
+      server: server
+      errorResponse: responder
 
   /// Serve one request (Buccaneer's `ExchangeHandler`).
   call: ex :: Exchange -> Object =>
-    HttpExchangeAdapter serve: ex handler: self.handler kind: self.kind server: self.server
+    HttpExchangeAdapter
+      serve: ex
+      handler: self.handler
+      kind: self.kind
+      server: self.server
+      errorResponse: self.errorResponse

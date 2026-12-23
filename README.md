@@ -153,6 +153,50 @@ whose `reason` is `{cause, bind, port}`:
 `HTTPServer spawnWith:` and a supervisor raise or answer their own error,
 with the same text in its `hint`.
 
+#### Shaping the server's own answers
+
+The server answers some requests by itself, in plain text. The
+`#errorResponse` option shapes all of these, for example as JSON. It is a
+block that gets the status and the reason and answers an `HTTPResponse`:
+
+```beamtalk
+json := [:status :reason |
+  HTTPResponse new: #{
+    #status => status,
+    #headers => #(#("content-type", "application/json")),
+    #body => "\{\"error\":\"{reason}\"}"
+  }
+]
+HTTPServer start: 8080 handler: HelloService new options: #{#errorResponse => json}
+```
+
+| Status | Reason | When |
+|---|---|---|
+| 400 | `#invalidQuery` | a query key or value is not valid UTF-8, or has a bad `%` escape |
+| 400 | `#invalidHeader` | a header value is not valid UTF-8 |
+| 400 | `#invalidBody` | the request body's framing is malformed, found by the server |
+| 413 | `#bodyTooLarge` | the body is over 8 MB, whether the handler reads it or not |
+| 500 | `#handlerFailed` | the handler raised, answered no `HTTPResponse`, or never started its stream |
+| 404 | `#notFound` | an `HTTPRouter` has no route for the path and no `notFound:` |
+| 405 | `#methodNotAllowed` | an `HTTPRouter` has the path under another method |
+
+The block's response is sent only if its status is 4xx or 5xx (it may be
+another one than it was given) and its body is plain: no stream, file or
+WebSocket upgrade. If the block raises or answers anything else, the default
+goes out and the error is logged. A router's 404 and 405 are shaped in any
+handler that passes it the server's request, a value answering `handle:`
+included.
+
+Like a handler block, this block is gone once the class that made it has
+been reloaded twice; the answers are then the defaults, each logged.
+
+The engine, Buccaneer, sends some answers itself, which the option does not
+change: 400 for a request it cannot parse (request line, headers, `host`,
+request target, or a refused WebSocket upgrade), 408 for a read timeout, 414
+for a request line that is too long, 431 for headers that are too large or
+too many, and 500 for a failure of the engine. A malformed body that the
+handler itself reads with `req body` or `req readChunk` is one of these 400s.
+
 ### Server engine
 
 `HTTPServer` runs on Buccaneer, the only server engine since 0.3.0.
@@ -410,6 +454,7 @@ Actor subclass: ReportHandler
 | `HTTPTransportError` | Why a client request failed on the wire |
 | `HTTPServer` | HTTP server actor, served by Buccaneer |
 | `HTTPServerStartError` | Why a server could not start, and on which address |
+| `HTTPServerAnswer` | A response the server gives by itself (`#errorResponse`) |
 | `HTTPHandler` | Protocol for a value or actor that handles requests |
 | `HTTPRequest` | Incoming HTTP request representation |
 | `HTTPResponse` | HTTP response builder |

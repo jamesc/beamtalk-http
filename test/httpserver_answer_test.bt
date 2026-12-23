@@ -1,0 +1,165 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// The `#errorResponse` option: the application shapes the answers the
+/// server gives by itself.
+TestCase subclass: HTTPServerAnswerTest
+  field: srv = nil
+
+  tearDown =>
+    self.srv isNil ifFalse: [self.srv stop]
+    self.srv := nil
+
+  /// A hook answering `{"error": reason}` with the status it was given.
+  json =>
+    [:status :reason |
+      HTTPResponse new: #{
+        #status => status,
+        #headers => #(#("content-type", "application/json")),
+        #body => "\{""error"":""{reason}""}"
+      }
+    ]
+
+  ok => [:req | HTTPResponse new: #{#status => 200, #body => "ok"}]
+
+  start: handler hook: hook =>
+    HTTPServer start: 0 handler: handler options: #{#errorResponse => hook}
+
+  url: path :: String -> String =>
+    "http://localhost:" ++ self.srv port asString ++ path
+
+  get: path => (HTTPClient get: (self url: path)) unwrap
+
+  assert: resp status: status reason: reason :: String =>
+    self assert: resp status equals: status
+    self assert: resp body equals: "\{""error"":""{reason}""}"
+
+  /// Send `raw` on a fresh connection and read until the server closes it.
+  exchange: raw :: Binary -> String =>
+    client := ((Erlang gen_tcp)
+      connect: {127, 0, 0, 1}
+      with: self.srv port
+      with: #(#binary, {#packet, #raw}, {#active, #false})
+    ) unwrap
+    (Erlang gen_tcp) send: client with: raw
+    got := ""
+    open := true
+    [open] whileTrue: [
+      read := (Erlang gen_tcp) recv: client with: 0 with: 2000
+      read isError
+        ifTrue: [open := false]
+        ifFalse: [got := got concat: read value asStringUnchecked]
+    ]
+    (Erlang gen_tcp) close: client
+    got asStringUnchecked
+
+  testBadQueryIsShaped =>
+    self.srv := self start: self ok hook: self json
+    resp := self get: "/items?limit=%FF"
+    self assert: resp status: 400 reason: "invalidQuery"
+    self assert: (resp headers includes: #("content-type", "application/json")) equals: true
+
+  testBadHeaderIsShaped =>
+    self.srv := self start: self ok hook: self json
+    raw := self
+      exchange: <<"GET / HTTP/1.1\r\nhost: x\r\nx-bad: ", 255, "\r\nconnection: close\r\n\r\n">>
+    self assert: (raw startsWith: "HTTP/1.1 400")
+    self assert: (raw includesSubstring: "\{""error"":""invalidHeader""}")
+
+  testMalformedBodyIsShaped =>
+    self.srv := self start: self ok hook: self json
+    raw := self exchange: <<
+      "POST / HTTP/1.1\r\nhost: x\r\ntransfer-encoding: chunked\r\nconnection: close\r\n\r\nZZZ\r\n"
+    >>
+    self assert: (raw startsWith: "HTTP/1.1 400")
+    self assert: (raw includesSubstring: "\{""error"":""invalidBody""}")
+
+  // The block handler never reads the body: the drain answers.
+  testUnreadBodyTooLargeIsShaped =>
+    self.srv := self start: self ok hook: self json
+    resp := (HTTPClient post: (self url: "/") body: ("x" repeat: 8000001)) unwrap
+    self assert: resp status: 413 reason: "bodyTooLarge"
+
+  testBodyTooLargeFromReqBodyIsShaped =>
+    handler := [:req | HTTPResponse new: #{#status => 200, #body => req body}]
+    self.srv := self start: handler hook: self json
+    resp := (HTTPClient post: (self url: "/") body: ("x" repeat: 8000001)) unwrap
+    self assert: resp status: 413 reason: "bodyTooLarge"
+
+  // A `handle:` handler's body is read before it is called.
+  testBodyTooLargeBeforeDispatchIsShaped =>
+    self.srv := self start: EchoActor spawn hook: self json
+    resp := (HTTPClient post: (self url: "/") body: ("x" repeat: 8000001)) unwrap
+    self assert: resp status: 413 reason: "bodyTooLarge"
+
+  testHandlerFailureIsShaped =>
+    handler := [:req |
+      req path match: [
+        "/raise" -> Error signal: "boom";
+        "/unstarted" -> HTTPResponse streamWith: [:resp | nil];
+        _ -> "not a response"
+      ]
+    ]
+    self.srv := self start: handler hook: self json
+    self assert: (self get: "/raise") status: 500 reason: "handlerFailed"
+    self assert: (self get: "/nil") status: 500 reason: "handlerFailed"
+    self assert: (self get: "/unstarted") status: 500 reason: "handlerFailed"
+
+  testRouterDefaultsAreShaped =>
+    router := HTTPRouter build: [:r | r get: "/users/:id" handler: self ok]
+    self.srv := self start: router hook: self json
+    self assert: (self get: "/nowhere") status: 404 reason: "notFound"
+    post := (HTTPClient post: (self url: "/users/1") body: "") unwrap
+    self assert: post status: 405 reason: "methodNotAllowed"
+
+  testRouterBuiltByAValueHandlerIsShaped =>
+    self.srv := self start: ValueHandler new hook: self json
+    self assert: (self get: "/nowhere") status: 404 reason: "notFound"
+
+  testApplicationsOwnNotFoundIsNotReplaced =>
+    router := HTTPRouter
+      build: [:r | r notFound: [:req | HTTPResponse new: #{#status => 404, #body => "mine"}]]
+    self.srv := self start: router hook: self json
+    self assert: (self get: "/nowhere") body equals: "mine"
+
+  testHookMayChooseAnotherErrorStatus =>
+    hook := [:status :reason | HTTPResponse new: #{#status => 422, #body => "no"}]
+    self.srv := self start: self ok hook: hook
+    self assert: (self get: "/?limit=%FF") status equals: 422
+
+  // === A hook that fails leaves the default answer, and says so ===
+  testHookThatRaisesGivesTheDefaultAndIsLogged =>
+    path := LogCapture attach: #httpAnswerRaises
+    self.srv := self start: self ok hook: [:status :reason | Error signal: "hookBoom-7a1"]
+    resp := self get: "/?limit=%FF"
+    (Erlang logger_std_h) filesync: #httpAnswerRaises
+    logged := (File readAll: path) unwrap
+    LogCapture detach: #httpAnswerRaises
+    self assert: resp status equals: 400
+    self assert: resp body equals: "Bad Request: invalid UTF-8 in query"
+    self assert: (logged includesSubstring: "hookBoom-7a1") equals: true
+
+  testHookThatAnswersSomethingElseGivesTheDefault =>
+    hook := [:status :reason |
+      reason match: [
+        #notFound -> "not a response";
+        _ -> HTTPResponse new: #{#status => 200, #body => "fine"}
+      ]
+    ]
+    self.srv := self start: (HTTPRouter build: [:r | r get: "/a" handler: self ok]) hook: hook
+    missing := self get: "/nowhere"
+    self assert: missing status equals: 404
+    self assert: missing body equals: "Not Found"
+    success := self get: "/a?limit=%FF"
+    self assert: success status equals: 400
+    self assert: success body equals: "Bad Request: invalid UTF-8 in query"
+
+  testHookAnswerThatIsNoPlainBodyGivesTheDefault =>
+    hook := [:status :reason | HTTPResponse streamWith: [:resp | nil]]
+    self.srv := self start: self ok hook: hook
+    self assert: (self get: "/?limit=%FF") body equals: "Bad Request: invalid UTF-8 in query"
+
+  testHookAnswerThatCannotBeSentGivesTheDefault =>
+    hook := [:status :reason | HTTPResponse new: #{#status => 400, #headers => #(#("only-a-name"))}]
+    self.srv := self start: self ok hook: hook
+    self assert: (self get: "/?limit=%FF") body equals: "Bad Request: invalid UTF-8 in query"

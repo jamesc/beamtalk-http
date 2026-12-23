@@ -32,7 +32,11 @@ type HTTPHandlerLike = Block(HTTPRequest, HTTPResponse) | HTTPHandler | HTTPRout
 /// The options `HTTPServer start:handler:options:` accepts. A closed
 /// shape: a misspelt key or wrong value type in a literal is reported at
 /// the call site. See `start:handler:options:` for one bullet per key.
-type HttpServerOptions = #{?#bind => String, ?#owner => Actor | Pid}
+type HttpServerOptions = #{
+  ?#bind => String,
+  ?#owner => Actor | Pid,
+  ?#errorResponse => HTTPErrorResponder
+}
 
 /// HTTPServer — HTTP server actor for Beamtalk, served by Buccaneer.
 ///
@@ -62,7 +66,8 @@ type HttpServerOptions = #{?#bind => String, ?#owner => Actor | Pid}
 ///   ends, for whatever reason (a stop, a crash or a kill).
 /// - Supervise it: `HTTPServer supervisionSpec withId: #http withRestart:
 ///   #permanent withArgs: #{ #port => 8080, #handler => handler }` as a child
-///   of a `Supervisor` (the arguments are `port`, `handler` and `bind`).
+///   of a `Supervisor` (the arguments are `port`, `handler`,
+///   `bind` and `errorResponse`).
 ///
 /// ```beamtalk
 /// Actor subclass: Dashboard
@@ -103,6 +108,7 @@ typed Server subclass: HTTPServer
   state: port :: Integer = 0
   state: handler :: HTTPHandlerLike | Nil = nil
   state: bind :: String = "127.0.0.1"
+  state: errorResponse :: HTTPErrorResponder | Nil = nil
   // Whose end ends this server, and the monitor on it.
   state: owner :: Actor | Pid | Nil = nil
   state: ownerMonitor :: Reference | Nil = nil
@@ -149,6 +155,8 @@ typed Server subclass: HTTPServer
   ///   (with `::` compression).
   /// - `#owner` (Actor | Pid, default none) — the server stops when this process ends, for whatever
   ///   reason.
+  /// - `#errorResponse` (HTTPErrorResponder, default none) — shapes the answers the server gives by
+  ///   itself (400, 413, 500, and a router's 404 and 405); see `HTTPServerAnswer`.
   ///
   /// ## Examples
   /// ```beamtalk
@@ -164,6 +172,7 @@ typed Server subclass: HTTPServer
       #handler => handler,
       #bind => (opts at: #bind ifAbsent: ["127.0.0.1"]),
       #owner => (opts at: #owner ifAbsent: [nil]),
+      #errorResponse => (opts at: #errorResponse ifAbsent: [nil]),
       #keepStartError => true
     }
     failure := srv startError
@@ -203,7 +212,11 @@ typed Server subclass: HTTPServer
       #ip => ip,
       #inet6 => inet6,
       #startupLog => false,
-      #handler => (HttpExchangeHandler for: self.handler server: self)
+      #handler => (HttpExchangeHandler
+        for: self.handler
+        server: self
+        errorResponse: self.errorResponse
+      )
     }
     ) unwrap
     self.server := srv

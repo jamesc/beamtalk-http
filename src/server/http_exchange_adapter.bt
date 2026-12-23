@@ -31,17 +31,19 @@ typed Object subclass: HttpExchangeAdapter
   /// Decides the handler's shape on every call; `HTTPServer` decides it
   /// once at start and calls `serve:handler:kind:server:` instead.
   class serve: ex :: Exchange handler: handler :: Object -> Object =>
-    self serve: ex handler: handler kind: (self handlerKind: handler) server: nil
+    self serve: ex handler: handler kind: (self handlerKind: handler) server: nil errorResponse: nil
 
   /// `serve:handler:` with the handler's shape already decided by
   /// `handlerKind:`, so a request does no `isKindOf:` checks on it.
   /// `server` is told of a handler block whose code is gone, so that it can
-  /// log that once and not per request.
+  /// log that once and not per request. `errorResponse` shapes the answers
+  /// this adapter gives by itself (see `HTTPServerAnswer`).
   class serve: ex :: Exchange
       handler: handler :: Object
       kind: kind :: Symbol
-      server: server :: HTTPServer | Nil -> Object =>
-    [self respond: ex handler: handler kind: kind]
+      server: server :: HTTPServer | Nil
+      errorResponse: responder :: HTTPErrorResponder | Nil -> Object =>
+    [self respond: ex handler: handler kind: kind errorResponse: responder]
       on: Exception
       do: [:e |
         ((e isKindOf: TransportError) or: [e isKindOf: HTTPError]) ifTrue: [e pass]
@@ -62,7 +64,7 @@ typed Object subclass: HttpExchangeAdapter
               error: ("HTTP handler failed: " ++ e printString)
               metadata: #{#domain => #(#http)}
           ]
-        self send500: ex
+        self send500: ex errorResponse: responder
       ]
 
   /// Whether `error` came from evaluating a block whose code is gone, as it
@@ -81,19 +83,34 @@ typed Object subclass: HttpExchangeAdapter
     (handler isKindOf: HTTPRouter) ifTrue: [^#router]
     #actor
 
-  class respond: ex :: Exchange handler: handler :: Object kind: kind :: Symbol -> Object =>
+  class respond: ex :: Exchange
+      handler: handler :: Object
+      kind: kind :: Symbol
+      errorResponse: responder :: HTTPErrorResponder | Nil -> Object =>
     query := QueryParser parse: ex query
-    query isNil ifTrue: [^self send400: ex reason: "invalid UTF-8 in query"]
+    query isNil ifTrue: [
+      ^self
+        send400: ex
+        reason: #invalidQuery
+        text: "invalid UTF-8 in query"
+        errorResponse: responder
+    ]
     raw := ex headers
     headers := self requestHeaders: raw
-    headers isNil ifTrue: [^self send400: ex reason: "invalid UTF-8 in header"]
+    headers isNil ifTrue: [
+      ^self
+        send400: ex
+        reason: #invalidHeader
+        text: "invalid UTF-8 in header"
+        errorResponse: responder
+    ]
     // `handle:` handlers get the whole body before dispatch (an actor runs
     // in another process, and a value may pass the request to one); blocks
     // and routers read it lazily through `req body` / `req readChunk`.
     preRead := kind =:= #actor
     body := ""
     preRead ifTrue: [
-      body := self readBody: ex
+      body := self readBody: ex errorResponse: responder
       body isNil ifTrue: [^nil]
     ]
     req := HTTPRequest
@@ -104,8 +121,9 @@ typed Object subclass: HttpExchangeAdapter
       queryParams: query
       params: #{}
       exchange: ex
+      errorResponse: responder
     resp := self dispatch: handler kind: kind request: req
-    (resp isKindOf: HTTPResponse) ifFalse: [^self send500: ex]
+    (resp isKindOf: HTTPResponse) ifFalse: [^self send500: ex errorResponse: responder]
     // A body read before dispatch is already drained, and so is a
     // request that cannot have one.
     drain := preRead not and: [self mayHaveBody: ex headers: raw]
@@ -120,11 +138,11 @@ typed Object subclass: HttpExchangeAdapter
       drain: drain :: Boolean -> Object =>
     resp websocketHandler notNil ifTrue: [^self runUpgrade: ex response: resp request: req]
     stream := resp stream
-    stream notNil ifTrue: [^self runStream: ex block: stream]
+    stream notNil ifTrue: [^self runStream: ex block: stream errorResponse: req errorResponse]
     // BT-4500: an exchange whose body was already read to its end (the
     // handler called `req body`) has nothing left to drain.
     (drain and: [(self bodyComplete: ex) not]) ifTrue: [
-      drained := self readRaw: ex
+      drained := self readRaw: ex errorResponse: req errorResponse
       drained isNil ifTrue: [^nil]
     ]
     file := resp file
@@ -188,11 +206,13 @@ typed Object subclass: HttpExchangeAdapter
       upgradeToWebSocket: (HttpWebSocketAdapter handler: resp websocketHandler request: req)
       options: #{}
 
-  class runStream: ex :: Exchange block: block :: Block(HttpChunkWriter, Object) -> Object =>
+  class runStream: ex :: Exchange
+      block: block :: Block(HttpChunkWriter, Object)
+      errorResponse: responder :: HTTPErrorResponder | Nil -> Object =>
     block value: (HttpChunkWriter exchange: ex)
     ex state match: [
       #chunked -> ex commit;
-      #unset -> self send500: ex;
+      #unset -> self send500: ex errorResponse: responder;
       _ -> nil
     ]
 
@@ -239,8 +259,9 @@ typed Object subclass: HttpExchangeAdapter
   /// The whole body: a String when valid UTF-8, a Binary otherwise.
   /// Before dispatch (actor handlers). Answers nil after sending 400 or
   /// 413 (see `readRaw:`).
-  class readBody: ex :: Exchange -> String | Binary | Nil =>
-    raw := self readRaw: ex
+  class readBody: ex :: Exchange
+      errorResponse: responder :: HTTPErrorResponder | Nil -> String | Binary | Nil =>
+    raw := self readRaw: ex errorResponse: responder
     raw isNil ifTrue: [^nil]
     self bodyValue: raw
 
@@ -252,11 +273,16 @@ typed Object subclass: HttpExchangeAdapter
   /// those, documented there as "a 400") or 413 (over-large body). A
   /// dead socket signals `TransportError` so the engine takes its quiet
   /// transport-error path instead of a 500; anything else raises.
-  class readRaw: ex :: Exchange -> Binary | Nil =>
+  class readRaw: ex :: Exchange
+      errorResponse: responder :: HTTPErrorResponder | Nil -> Binary | Nil =>
     read := [ex readAll: self maxBodyBytes]
       on: HTTPError
       do: [:e |
-        self send400: ex reason: "malformed request body"
+        self
+          send400: ex
+          reason: #invalidBody
+          text: "malformed request body"
+          errorResponse: responder
         nil
       ]
     read isNil ifTrue: [^nil]
@@ -265,7 +291,7 @@ typed Object subclass: HttpExchangeAdapter
       // returns without sending a second response (sendResp: answers
       // the Exchange, not nil — a second send would raise AlreadySent).
       read error =:= #body_too_large ifTrue: [
-        self send413: ex
+        self send413: ex errorResponse: responder
         ^nil
       ]
       read error =:= #closed
@@ -312,11 +338,52 @@ typed Object subclass: HttpExchangeAdapter
   class badBind -> Never =>
     Error signal: "Bind must be an IP address (e.g. 127.0.0.1 or ::1)" reason: #einval
 
-  class send400: ex :: Exchange reason: why :: String -> Object =>
-    ex sendResp: 400 headers: #({"content-type", "text/plain"}) body: ("Bad Request: " ++ why)
+  class send400: ex :: Exchange
+      reason: reason :: HTTPServerAnswerReason
+      text: why :: String
+      errorResponse: responder :: HTTPErrorResponder | Nil -> Object =>
+    self
+      sendOwn: ex
+      status: 400
+      reason: reason
+      text: "Bad Request: " ++ why
+      errorResponse: responder
 
-  class send413: ex :: Exchange -> Object =>
-    ex sendResp: 413 headers: #({"content-type", "text/plain"}) body: "Request Entity Too Large"
+  class send413: ex :: Exchange errorResponse: responder :: HTTPErrorResponder | Nil -> Object =>
+    self
+      sendOwn: ex
+      status: 413
+      reason: #bodyTooLarge
+      text: "Request Entity Too Large"
+      errorResponse: responder
 
-  class send500: ex :: Exchange -> Object =>
-    ex sendResp: 500 headers: #({"content-type", "text/plain"}) body: "Internal Server Error"
+  class send500: ex :: Exchange errorResponse: responder :: HTTPErrorResponder | Nil -> Object =>
+    self
+      sendOwn: ex
+      status: 500
+      reason: #handlerFailed
+      text: "Internal Server Error"
+      errorResponse: responder
+
+  /// Send an answer of the server's own. A responder's response that the
+  /// engine refuses before anything is on the wire (a header that is not a
+  /// pair, say) is replaced by the default.
+  class sendOwn: ex :: Exchange
+      status: status :: Integer
+      reason: reason :: HTTPServerAnswerReason
+      text: text :: String
+      errorResponse: responder :: HTTPErrorResponder | Nil -> Object =>
+    answer := HTTPServerAnswer status: status reason: reason text: text responder: responder
+    [self sendPlain: ex response: answer]
+      on: Exception
+      do: [:e |
+        (e isKindOf: TransportError) ifTrue: [e pass]
+        (ex state =:= #unset and: [responder notNil]) ifFalse: [e pass]
+        HTTPServerAnswer
+          logFailure: "answered a response that can't be sent: {e printString}"
+          for: status
+        self sendPlain: ex response: (HTTPServerAnswer status: status text: text)
+      ]
+
+  class sendPlain: ex :: Exchange response: resp :: HTTPResponse -> Object =>
+    ex sendResp: resp status headers: (self responseHeaders: resp headers) body: resp body
