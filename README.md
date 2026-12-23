@@ -48,6 +48,38 @@ resp := (client get: "/users") unwrap
 client stop
 ```
 
+#### When a request fails
+
+A request that gets no response answers `Result error:`. For a failure on
+the wire the error is an `HTTPTransportError`, whose `reason` is
+`{cause, phase}`:
+
+```beamtalk
+(HTTPClient get: "http://127.0.0.1:8080/") ifError: [:e |
+  e reason match: [
+    {#econnrefused, _} -> Logger warn: "the service is not running";
+    {#timeout, #request} -> Logger warn: "it did not answer in time";
+    _ -> Logger warn: e message
+  ]
+]
+```
+
+The phase is `#connect` when a connection could not be opened, and
+`#request` when the request failed on an open one. The cause is a Symbol:
+
+| Cause | Meaning |
+|-------|---------|
+| `#econnrefused` | Nothing is listening on the port |
+| `#timeout` | The `#timeout` budget ran out |
+| `#nxdomain` | The host name does not resolve |
+| `#tls_alert` | The TLS handshake failed, e.g. an untrusted certificate |
+| `#closed` | The peer closed the connection |
+| `#protocol` | The peer's bytes are not valid HTTP |
+| `#unknown` | The transport named no reason |
+
+Other reasons of the operating system keep their own names, such as
+`#enetunreach`.
+
 ### HTTP Server
 
 ```beamtalk
@@ -375,6 +407,7 @@ Actor subclass: ReportHandler
 | Class | Description |
 |-------|-------------|
 | `HTTPClient` | Actor-based HTTP client for one-shot and persistent requests |
+| `HTTPTransportError` | Why a client request failed on the wire |
 | `HTTPServer` | HTTP server actor, served by Buccaneer |
 | `HTTPServerStartError` | Why a server could not start, and on which address |
 | `HTTPHandler` | Protocol for a value or actor that handles requests |

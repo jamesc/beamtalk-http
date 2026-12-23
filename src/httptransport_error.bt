@@ -1,0 +1,58 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// HTTPTransportError — an `HTTPClient` request that failed on the wire.
+///
+/// `HTTPClient` answers it in a `Result error:`. `reason` is
+/// `{cause, phase}`. The phase is `#connect` when a connection could not
+/// be opened, and `#request` when the request failed on an open one.
+///
+/// The cause is always a Symbol:
+/// - `#econnrefused` — nothing is listening on the port
+/// - `#timeout` — the `#timeout` budget ran out
+/// - `#nxdomain` — the host name does not resolve
+/// - `#tls_alert` — the TLS handshake failed, e.g. an untrusted certificate
+/// - `#closed` — the peer closed the connection
+/// - `#protocol` — the peer's bytes are not valid HTTP
+/// - another reason of the operating system, such as `#enetunreach`
+/// - `#unknown` — the transport named no reason
+///
+/// The message has the full detail, such as the name of a TLS alert.
+///
+/// ## Examples
+/// ```beamtalk
+/// (HTTPClient get: "http://127.0.0.1:1/") ifError: [:e |
+///   e reason match: [
+///     {#econnrefused, _} -> Logger warn: "the service is not running";
+///     _ -> Logger warn: e message
+///   ]
+/// ]
+/// ```
+typed Error subclass: HTTPTransportError
+
+  /// The error for `raw`, the reason the transport gave in `phase`.
+  class phase: phase :: Symbol raw: raw :: Object -> HTTPTransportError =>
+    hint := phase =:= #connect ifTrue: ["Could not open connection"] ifFalse: ["Request failed"]
+    text := (raw isKindOf: String) ifTrue: [raw] ifFalse: [raw printString]
+    [self signal: "{hint} ({text})" reason: {self causeOf: raw, phase}]
+      on: HTTPTransportError
+      do: [:raised | raised]
+
+  /// The Symbol naming `raw`: itself, the tag of a tagged tuple such as
+  /// `{#tls_alert, detail}`, or `#protocol` for the text Mint answers for
+  /// bytes it cannot read.
+  class causeOf: raw :: Object -> Symbol =>
+    raw match: [
+      s :: Symbol -> s;
+      t :: Tuple -> self tagOf: t;
+      _ :: String -> #protocol;
+      _ -> #unknown
+    ]
+
+  /// The first element of `tuple` when it is a Symbol.
+  class tagOf: tuple :: Tuple -> Symbol =>
+    tuple isEmpty ifTrue: [^#unknown]
+    (tuple at: 1) match: [
+      s :: Symbol -> s;
+      _ -> #unknown
+    ]
