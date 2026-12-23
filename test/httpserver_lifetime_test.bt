@@ -154,7 +154,7 @@ TestCase subclass: HTTPServerLifetimeTest
   testCauseWithNoNameIsTheOriginalError =>
     inner := (Result tryDo: [Error signal: "boom"]) error
     outer := (Result tryDo: [Error signal: "could not start" reason: inner]) error
-    self assert: (HTTPServerStartError causeOf: outer) message equals: "could not start"
+    self assert: (HTTPServerStartError causeOf: outer) equals: outer
 
   // Code written for 0.3.11 catches this class.
   testStartErrorIsAnInstantiationError =>
