@@ -1,0 +1,109 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+// BT-6968: a failed connection or request keeps its cause in `reason`, not
+// only in the message. Every peer here is on loopback.
+
+TestCase subclass: HTTPClientTransportErrorTest
+
+  /// A loopback listener that nothing accepts on unless a test asks a
+  /// `TransportPeer` to, and its port.
+  listen =>
+    listener := (MintHTTP1 bare: ((Erlang gen_tcp)
+      listen: 0
+      with: #(#binary, {#packet, #raw}, {#active, false}, {#ip, {127, 0, 0, 1}})
+    )
+    ) unwrap
+    {_address, port} := (MintHTTP1 bare: ((Erlang inet) sockname: listener)) unwrap
+    {listener, port}
+
+  /// A loopback port with nothing listening on it.
+  closedPort =>
+    {listener, port} := self listen
+    (Erlang gen_tcp) close: listener
+    port
+
+  errorOf: url :: String timeout: ms :: Integer =>
+    result := HTTPClient request: #get url: url options: #{#timeout => ms}
+    self deny: result isOk
+    result error
+
+  testRefused =>
+    e := self errorOf: "http://127.0.0.1:{self closedPort}/" timeout: 5000
+    self assert: (e isKindOf: HTTPTransportError)
+    self assert: e reason equals: {#econnrefused, #connect}
+    self assert: e message equals: "Could not open connection (#econnrefused)"
+
+  testRefusedTls =>
+    e := self errorOf: "https://127.0.0.1:{self closedPort}/" timeout: 5000
+    self assert: e reason equals: {#econnrefused, #connect}
+
+  testRefusedFromPersistentClient =>
+    client := HTTPClient spawnWith: #{#baseUrl => "http://127.0.0.1:{self closedPort}"}
+    result := client get: "/"
+    client stop
+    self assert: result error reason equals: {#econnrefused, #connect}
+
+  testRefusedIsRaisedByUnwrap =>
+    url := "http://127.0.0.1:{self closedPort}/"
+    reason := [(HTTPClient get: url) unwrap] on: HTTPTransportError do: [:e | e reason]
+    self assert: reason equals: {#econnrefused, #connect}
+
+  testConnectTimeout =>
+    // The kernel completes the TCP connect from the backlog; the TLS
+    // handshake, still part of connecting, gets no answer.
+    {listener, port} := self listen
+    e := self errorOf: "https://127.0.0.1:{port}/" timeout: 500
+    (Erlang gen_tcp) close: listener
+    self assert: e reason equals: {#timeout, #connect}
+    self assert: e message equals: "Could not open connection (#timeout)"
+
+  testRequestTimeout =>
+    // The kernel completes the connect from the backlog; nothing answers.
+    {listener, port} := self listen
+    e := self errorOf: "http://127.0.0.1:{port}/" timeout: 500
+    (Erlang gen_tcp) close: listener
+    self assert: e reason equals: {#timeout, #request}
+    self assert: e message equals: "Request failed (#timeout)"
+
+  testUnknownHost =>
+    // A label over 63 bytes is no host name, so no resolver is asked.
+    label := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    e := self errorOf: "http://{label}.invalid/" timeout: 5000
+    self assert: e reason equals: {#nxdomain, #connect}
+    self assert: e message equals: "Could not open connection (#nxdomain)"
+
+  testUntrustedCertificate =>
+    {listener, port} := self listen
+    peer := TransportPeer spawn
+    peer untrustedTls: listener!
+    e := self errorOf: "https://127.0.0.1:{port}/" timeout: 5000
+    peer stop
+    (Erlang gen_tcp) close: listener
+    self assert: e reason equals: {#tls_alert, #connect}
+    self assert: (e message includesSubstring: "#unknown_ca")
+
+  testClosedByPeer =>
+    {listener, port} := self listen
+    peer := TransportPeer spawn
+    peer answer: listener with: ""!
+    e := self errorOf: "http://127.0.0.1:{port}/" timeout: 5000
+    peer stop
+    (Erlang gen_tcp) close: listener
+    self assert: e reason equals: {#closed, #request}
+    self assert: e message equals: "Request failed (#closed)"
+
+  testNotHttp =>
+    {listener, port} := self listen
+    peer := TransportPeer spawn
+    peer answer: listener with: "not http at all\r\n\r\n"!
+    e := self errorOf: "http://127.0.0.1:{port}/" timeout: 5000
+    peer stop
+    (Erlang gen_tcp) close: listener
+    self assert: (e isKindOf: HTTPTransportError)
+    self assert: e reason equals: {#protocol, #request}
+
+  testCauseOfOtherShapes =>
+    self assert: (HTTPTransportError causeOf: {#reset, 8}) equals: #reset
+    self assert: (HTTPTransportError causeOf: 42) equals: #unknown
+    self assert: (HTTPTransportError causeOf: {1, 2}) equals: #unknown

@@ -229,7 +229,7 @@ typed Actor subclass: HTTPClient
     sent := live request: upper target: info path headers: lines body: body
     sent isError ifTrue: [
       live close
-      ^{nil, self transportError: "Request failed" reason: sent error}
+      ^{nil, self transportError: #request reason: sent error}
     ]
     // Mint's `request:...` answers `{conn, ref}`.
     {sentConn, ref} := sent value
@@ -237,7 +237,7 @@ typed Actor subclass: HTTPClient
     got := live2 stream: ref timeout: (self remaining: t from: start)
     got isError ifTrue: [
       live2 close
-      ^{nil, self transportError: "Request failed" reason: got error}
+      ^{nil, self transportError: #request reason: got error}
     ]
     // Mint's `stream:timeout:` answers `{conn, parts}`.
     {streamedConn, parts} := got value
@@ -312,7 +312,7 @@ typed Actor subclass: HTTPClient
     left := ms - (self nowMs - start)
     left < 0 ifTrue: [left := 0]
     v6 := MintHTTP1 bare: ((Erlang inet) getaddr: (host asCharlist) with: #inet6 with: left)
-    v6 isError ifTrue: [^self transportError: "Could not open connection" reason: v6 error]
+    v6 isError ifTrue: [^self transportError: #connect reason: v6 error]
     Result ok: v6 value
 
   /// Plain-TCP connect with literal-first resolution. Answers `Result
@@ -328,7 +328,7 @@ typed Actor subclass: HTTPClient
       port: port
       opts: #(#binary, {#packet, #raw}, {#active, false})
       timeout: (self remaining: ms from: start)
-    sock isError ifTrue: [^self transportError: "Could not open connection" reason: sock error]
+    sock isError ifTrue: [^self transportError: #connect reason: sock error]
     Result ok: (MintHTTP1
       socket: sock value
       transport: #tcp
@@ -360,8 +360,7 @@ typed Actor subclass: HTTPClient
       timeout: ms :: Integer -> Result(HTTPClientConn, Exception) =>
     start := self nowMs
     started := MintHTTP1 bare: ((Erlang application) ensure_all_started: #ssl)
-    started isError
-      ifTrue: [^self transportError: "Could not open connection" reason: started error]
+    started isError ifTrue: [^self transportError: #connect reason: started error]
     ip := self resolveHost: host timeout: (self remaining: ms from: start)
     ip isError ifTrue: [^Result error: ip error]
     sock := MintTlsSocket
@@ -369,7 +368,7 @@ typed Actor subclass: HTTPClient
       port: port
       opts: (self tlsOptionsFor: host)
       timeout: (self remaining: ms from: start)
-    sock isError ifTrue: [^self transportError: "Could not open connection" reason: sock error]
+    sock isError ifTrue: [^self transportError: #connect reason: sock error]
     neg := MintHTTP1 bare: ((Erlang ssl) negotiated_protocol: (sock value) handle)
     negotiated := neg isOk ifTrue: [neg value] ifFalse: [nil]
     negotiated =:= (Binary fromIolist: "h2") ifTrue: [
@@ -384,7 +383,7 @@ typed Actor subclass: HTTPClient
       host: (self headerHost: host)
       port: port
       options: #{#timeout => ms, #alpn => #("http/1.1")}
-    built isError ifTrue: [^self transportError: "Could not open connection" reason: built error]
+    built isError ifTrue: [^self transportError: #connect reason: built error]
     Result ok: built value
 
   /// Wrap a negotiated-`h2` socket via `MintHTTP2>>connectTlsOn:`
@@ -402,7 +401,7 @@ typed Actor subclass: HTTPClient
       options: #{#timeout => ms}
     opened isError ifTrue: [
       sock close
-      ^self transportError: "Could not open connection" reason: opened error
+      ^self transportError: #connect reason: opened error
     ]
     Result ok: opened value
 
@@ -443,11 +442,10 @@ typed Actor subclass: HTTPClient
     captured := Result tryDo: [Error signal: hint]
     Result error: captured error
 
-  /// Answer a failed Result for a transport failure, appending the
-  /// underlying reason to the hint as gun's errors did.
-  class transportError: hint :: String reason: reason :: Object -> Result(Never, Exception) =>
-    text := (reason isKindOf: String) ifTrue: [reason] ifFalse: [reason printString]
-    self httpError: (hint ++ " (" ++ text ++ ")")
+  /// Answer a failed Result holding an `HTTPTransportError` for `reason`,
+  /// which the transport gave in `phase` (`#connect` or `#request`).
+  class transportError: phase :: Symbol reason: reason :: Object -> Result(Never, Exception) =>
+    Result error: (HTTPTransportError phase: phase raw: reason)
 
   /// The request method as an uppercase String (`#get` or `"get"` to
   /// `"GET"`). Anything else raises a `type_error`, as does a method

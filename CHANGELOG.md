@@ -2,6 +2,10 @@
 
 ## Unreleased: server lifetime, start errors and hot reload
 
+- **A failed client request keeps its cause.** `HTTPClient` now answers an
+  `HTTPTransportError` (an `Error`) whose `reason` is `{cause, phase}`, such
+  as `{#econnrefused, #connect}` or `{#timeout, #request}`, so a caller need
+  not match the words of the message. The message is unchanged.
 - **A failed start names its cause again** on a Beamtalk build with
   beamtalk#7016: `HTTPServerStartError reason` held the underlying
   exception instead of the Symbol, such as `#eaddrinuse`.
