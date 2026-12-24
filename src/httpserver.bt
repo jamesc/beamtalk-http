@@ -163,7 +163,8 @@ typed Server subclass: HTTPServer
   /// - `#bodyTimeout` (Integer, default `60000`) — how long, in milliseconds, a whole request body
   ///   of at most 8 MB may take to arrive when the server or `req body` reads it; a slower one
   ///   answers 408. An 8 MB upload in 60 s needs about 1.1 Mbit/s. `req readChunk` is not held to
-  ///   it: each read has its own time limit there.
+  ///   it: each read has its own time limit there. Anything but a positive Integer raises a
+  ///   `type_error`.
   ///
   /// ## Examples
   /// ```beamtalk
@@ -174,6 +175,7 @@ typed Server subclass: HTTPServer
       handler: handler :: HTTPHandlerLike
       options: opts :: HttpServerOptions -> HTTPServer =>
     self checkHandler: handler
+    self checkBodyTimeout: (opts at: #bodyTimeout ifAbsent: [60000])
     srv := self spawnWith: #{
       #port => port,
       #handler => handler,
@@ -202,6 +204,18 @@ typed Server subclass: HTTPServer
           hint: "Invalid HTTP handler; expected an object answering handle:, a block or an HTTPRouter"
       ]
     nil
+
+  /// Raise a `type_error` unless `ms` is a positive Integer.
+  class checkBodyTimeout: ms :: Object -> Nil =>
+    ms match: [
+      n :: Integer when: [n > 0] -> nil;
+      _ ->
+        Exception
+          signalKind: #type_error
+          class: #HTTPServer
+          selector: #start:handler:options:
+          hint: "Invalid #bodyTimeout; expected a positive Integer of milliseconds"
+    ]
 
   initialize -> Nil =>
     [self listen]

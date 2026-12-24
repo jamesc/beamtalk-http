@@ -398,7 +398,7 @@ typed Object subclass: HttpExchangeAdapter
       text: text :: String
       errorResponse: responder :: HTTPErrorResponder | Nil -> Object =>
     answer := HTTPServerAnswer status: status reason: reason text: text responder: responder
-    [self sendPlain: ex response: (self closing: answer status: status)]
+    [self sendPlain: ex response: answer]
       on: Exception
       do: [:e |
         (e isKindOf: TransportError) ifTrue: [e pass]
@@ -407,14 +407,8 @@ typed Object subclass: HttpExchangeAdapter
           logFailure: "answered a response that can't be sent: {e printString}"
           for: status
         fallback := HTTPServerAnswer status: status text: text
-        self sendPlain: ex response: (self closing: fallback status: status)
+        self sendPlain: ex response: (HTTPServerAnswer closing: fallback status: status)
       ]
-
-  /// A 408 also closes the connection: what is left of the body is not
-  /// waited for. (HTTP/2 drops the header.)
-  class closing: resp :: HTTPResponse status: status :: Integer -> HTTPResponse =>
-    status =:= 408 ifFalse: [^resp]
-    resp withHeaders: (resp headers ++ #(#("connection", "close")))
 
   class sendPlain: ex :: Exchange response: resp :: HTTPResponse -> Object =>
     ex sendResp: resp status headers: (self responseHeaders: resp headers) body: resp body

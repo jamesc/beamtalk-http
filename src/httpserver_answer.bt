@@ -32,17 +32,20 @@ type HTTPErrorResponder = Block(Integer, HTTPServerAnswerReason, Object)
 typed Object subclass: HTTPServerAnswer
 
   /// The response for `status` and `reason`: `responder`'s, or the default
-  /// with `text` as its body.
+  /// with `text` as its body; its `connection` header as `closing:status:`.
   class status: status :: Integer
       reason: reason :: HTTPServerAnswerReason
       text: text :: String
       responder: responder :: HTTPErrorResponder | Nil -> HTTPResponse =>
-    default := self status: status text: text
+    default := self closing: (self status: status text: text) status: status
     responder isNil ifTrue: [^default]
     [
       answer := responder value: status value: reason
       (self isErrorResponse: answer)
-        ifTrue: [answer]
+        ifTrue: [
+          response :: HTTPResponse := answer
+          self closing: response status: status
+        ]
         ifFalse: [
           self
             logFailure: "answered {answer printString}, not a plain 4xx or 5xx HTTPResponse"
@@ -63,6 +66,24 @@ typed Object subclass: HTTPServerAnswer
       #headers => #(#("content-type", "text/plain")),
       #body => text
     }
+
+  /// The `connection` header of an answer of the server's own: `close` or
+  /// none. The server closes after a 408 and a 413, as what is left of the
+  /// body is not waited for, and after an answer that asks it to; any other
+  /// `connection` header of the application's is dropped. (HTTP/2 sends
+  /// none.)
+  class closing: resp :: HTTPResponse status: status :: Integer -> HTTPResponse =>
+    close := status =:= 408 or: [status =:= 413]
+    // A header that is not a pair raises here, as `sendResp:` would.
+    headers := resp headers reject: [:pair |
+      #[name, value] := pair asArray
+      isConnection := name lowercase =:= "connection"
+      isConnection ifTrue: [close := close or: [value lowercase includesSubstring: "close"]]
+      isConnection
+    ]
+    close
+      ifTrue: [resp withHeaders: (headers ++ #(#("connection", "close")))]
+      ifFalse: [resp withHeaders: headers]
 
   class isErrorResponse: answer :: Object -> Boolean =>
     answer match: [
