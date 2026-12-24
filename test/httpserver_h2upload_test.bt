@@ -1,3 +1,6 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
 TestCase subclass: HTTPServerH2UploadTest
 
   testUploadOverOneFrameOverHttp2 =>
@@ -10,6 +13,8 @@ TestCase subclass: HTTPServerH2UploadTest
       conn := (MintHTTP2 connect: "127.0.0.1" port: server port) unwrap
       {live, ref} := (conn request: "POST" target: "/" headers: #() body: body) unwrap
       {_conn, parts} := (live stream: ref timeout: 5000) unwrap
-      self assert: (parts at: 1) equals: {#status, ref, 200}
-      self assert: ((parts at: 3) at: 3) asStringUnchecked equals: "32768"
+      #[status, _, data, _] := parts asArray
+      {_, _, bytes} := data
+      self assert: status equals: {#status, ref, 200}
+      self assert: bytes asStringUnchecked equals: "32768"
     ] ensure: [server stop]

@@ -58,3 +58,10 @@ TestCase subclass: HTTPServerBodyTimeoutTest
   testStalledBodyReadBeforeDispatch =>
     self.srv := self start: EchoActor spawn
     self assertTimedOut: (self stall: self.srv)
+
+  testBodyTimeoutMustBeAPositiveInteger =>
+    handler := [:req | HTTPResponse new: #{#status => 200, #body => "ok"}]
+    #(0, -1, 1.5, "1000", nil) do: [:value |
+      options := Dictionary new at: #bodyTimeout put: value
+      self should: [(HTTPServer start: 0 handler: handler options: options) stop] raise: #type_error
+    ]

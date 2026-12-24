@@ -1,0 +1,91 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// The `connection` header of the server's own answers: one at most, and
+/// `close` wherever the server closes after the answer.
+TestCase subclass: HTTPServerCloseHeaderTest
+  field: srv = nil
+
+  tearDown =>
+    self.srv isNil ifFalse: [self.srv stop]
+    self.srv := nil
+
+  /// A server whose `#errorResponse` sets a `connection` header of its own.
+  start: value :: String handler: handler =>
+    HTTPServer
+      start: 0
+      handler: handler
+      options: #{
+        #bodyTimeout => 300,
+        #errorResponse => [:status :reason |
+          HTTPResponse new: #{
+            #status => status,
+            #headers => #(#("Connection", value)),
+            #body => "answer"
+          }
+        ]
+      }
+
+  /// Send `request`; read until the server closes the connection, or for
+  /// 500 ms after the last bytes if it keeps it.
+  wire: server send: request :: String =>
+    client := ((Erlang gen_tcp)
+      connect: {127, 0, 0, 1}
+      with: server port
+      with: #(#binary, {#packet, #raw}, {#active, #false})
+    ) unwrap
+    (Erlang gen_tcp) send: client with: request
+    got := ""
+    open := true
+    [open] whileTrue: [
+      read := (Erlang gen_tcp) recv: client with: 0 with: 500
+      read isError
+        ifTrue: [open := false]
+        ifFalse: [got := got concat: read value asStringUnchecked]
+    ]
+    (Erlang gen_tcp) close: client
+    got asStringUnchecked
+
+  connectionLines: answer :: String -> List(String) =>
+    ((answer split: "\r\n") collect: [:line | line lowercase])
+      select: [:line | line startsWith: "connection:"]
+
+  reads => [:req | HTTPResponse new: #{#status => 200, #body => req body}]
+
+  testOneCloseOnThe408 =>
+    self.srv := self start: "keep-alive" handler: self reads
+    answer := self
+      wire: self.srv
+      send: "POST / HTTP/1.1\r\nhost: x\r\ncontent-length: 10\r\n\r\nhel"
+    self assert: (answer startsWith: "HTTP/1.1 408")
+    self assert: (self connectionLines: answer) equals: #("connection: close")
+
+  testOneCloseOnThe413 =>
+    self.srv := self start: "keep-alive" handler: self reads
+    body := "x"
+    [body size < 8000001] whileTrue: [body := body ++ body]
+    answer := self
+      wire: self.srv
+      send: "POST / HTTP/1.1\r\nhost: x\r\ncontent-length: 8000001\r\n\r\n" ++ (body take: 8000001)
+    self assert: (answer startsWith: "HTTP/1.1 413")
+    self assert: (self connectionLines: answer) equals: #("connection: close")
+
+  testApplicationKeepAliveIsDroppedWhenTheClientAsksToClose =>
+    self.srv := self start: "keep-alive" handler: [:req | 1 / 0]
+    answer := self wire: self.srv send: "GET / HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n"
+    self assert: (answer startsWith: "HTTP/1.1 500")
+    self assert: (self connectionLines: answer) equals: #("connection: close")
+
+  testApplicationCloseIsKept =>
+    self.srv := self start: "close" handler: [:req | 1 / 0]
+    answer := self wire: self.srv send: "GET / HTTP/1.1\r\nhost: x\r\n\r\n"
+    self assert: (answer startsWith: "HTTP/1.1 500")
+    self assert: (self connectionLines: answer) equals: #("connection: close")
+
+  // A router's answers don't go the adapter's way.
+  testOneCloseOnARoutersOwn404 =>
+    router := HTTPRouter build: [:r | r get: "/a" handler: self reads]
+    self.srv := self start: "keep-alive" handler: router
+    answer := self wire: self.srv send: "GET /nope HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n"
+    self assert: (answer startsWith: "HTTP/1.1 404")
+    self assert: (self connectionLines: answer) equals: #("connection: close")

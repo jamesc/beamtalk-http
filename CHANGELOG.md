@@ -12,6 +12,9 @@
   `#errorResponse` with the new reason `#bodyTimeout`, and closes the
   connection. It answered 500 before. An `#errorResponse` block that matches
   every `HTTPServerAnswerReason` needs the new case.
+- **An answer of the server's own has one `connection` header at most.** A
+  408 and a 413 say `connection: close`, as the server closes after them; an
+  `#errorResponse` block's other `connection` headers are dropped.
 - **HTTP/2 uploads over 16 KiB work, in both directions.** `HTTPServer`
   answered 413 to one, and `HTTPClient`'s could stall until the request timed
   out.
