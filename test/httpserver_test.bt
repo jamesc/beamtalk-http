@@ -62,7 +62,10 @@ TestCase subclass: HTTPServerTest
 
   // ===== Start-time validation =====
   testInvalidHandlerRaisesTypeError =>
-    self should: [HTTPServer start: 0 handler: #notAHandler] raise: #type_error
+    // Typed Dynamic: the compiler rejects the literal, so this pins the
+    // runtime check a dynamic caller reaches.
+    notAHandler :: Dynamic := #notAHandler
+    self should: [HTTPServer start: 0 handler: notAHandler] raise: #type_error
 
   testNegativePortRaises =>
     outcome := Result tryDo: [
