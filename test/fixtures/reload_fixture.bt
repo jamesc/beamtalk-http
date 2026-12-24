@@ -7,8 +7,9 @@
 ///
 /// The versions must differ from the original: the VM re-binds old
 /// closures to a module that is loaded again unchanged, which would hide a
-/// stale one. So each is the compiler's Core Erlang output plus one more
-/// function.
+/// stale one. So each is the module's beam with a few unused bytes of its
+/// own added to the string table, which changes its checksum and nothing
+/// else.
 ///
 /// Only for a `serial` test class: other tests may be using the module.
 Object subclass: ReloadFixture
@@ -18,29 +19,32 @@ Object subclass: ReloadFixture
   /// upgrade.
   class loadTwice: modules :: List(String) -> Nil =>
     modules do: [:m |
-      // The build leaves the Core Erlang next to the beam, for test classes too.
       beam := ((Erlang code) which: m asAtom) asString
-      core := (File readAll: (beam replaceFirst: ".beam" with: ".core")) unwrap
-      2 timesRepeat: [self load: m from: beam core: (self changed: core)]
+      2 timesRepeat: [self load: m from: beam]
     ]
     nil
 
-  class load: m :: String from: beam :: String core: core :: String -> Nil =>
-    path := (File absolutePath: "_build/reload-fixture-{(Uuid v4) asString}") unwrap
-    (File writeAll: "{path}.core" contents: core) unwrap
-    compiled := Erlang compile
-      noenv_file: path asCharlist
-      with: #(#from_core, #binary, #return_errors)
-    File delete: "{path}.core"
-    {#ok, module, code} := compiled
+  class load: m :: String from: beam :: String -> Nil =>
+    module := m asAtom
+    before := (Erlang erlang) get_module_info: module with: #md5
+    code := self changed: beam
     Erlang code purge: module
-    // With the original file name, so that a later round finds the Core again.
     loaded := Erlang code load_binary: module with: beam asCharlist with: code
     loaded =:= {#module, module} ifFalse: [self error: "{m} was not loaded: {loaded printString}"]
+    after := (Erlang erlang) get_module_info: module with: #md5
+    after =:= before ifTrue: [
+      self error: "{m} was loaded with an unchanged checksum, so old code is not left behind"
+    ]
     nil
 
-  /// `core` with one more exported function, named unlike any before it.
-  class changed: core :: String -> String =>
-    extra := "'reload_marker_{(Uuid v4) asString}'/0"
-    whole := (core replaceFirst: "' [" with: "' [{extra}, ") trim
-    (whole take: whole size - 3) ++ extra ++ " = fun () -> 'ok'\nend\n"
+  /// The module in the file `beam`, its string table longer by a number
+  /// that no other version has.
+  class changed: beam :: String -> Binary =>
+    {#ok, _, chunks} := (Erlang beam_lib) all_chunks: beam asCharlist
+    n := (Erlang erlang) unique_integer: #(#positive)
+    marked :: List(Tuple(List, Binary)) := chunks collect: [:chunk |
+      {id :: List, data :: Binary} := chunk
+      id =:= "StrT" asCharlist ifTrue: [{id, <<data/binary, n:64>>}] ifFalse: [{id, data}]
+    ]
+    code :: Binary := ((Erlang beam_lib) build_module: marked) unwrap
+    code
