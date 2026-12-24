@@ -2,6 +2,25 @@
 
 ## Unreleased: server lifetime, start errors and hot reload
 
+- **Change in behaviour: a whole request body must arrive within 60 s** when
+  the server or `req body` reads it (with Buccaneer's `readAll:`). Before,
+  only each read was limited, so an 8 MB upload at under about 1.1 Mbit/s no
+  longer goes through by default. The new `#bodyTimeout` option of
+  `HTTPServer` (milliseconds) sets the limit. `req readChunk` is not held to
+  it.
+- **A request body that does not arrive in time answers 408**, shaped by
+  `#errorResponse` with the new reason `#bodyTimeout`, and closes the
+  connection. It answered 500 before. An `#errorResponse` block that matches
+  every `HTTPServerAnswerReason` needs the new case.
+- **HTTP/2 uploads over 16 KiB work, in both directions.** `HTTPServer`
+  answered 413 to one, and `HTTPClient`'s could stall until the request timed
+  out.
+- **A request on a kept-alive connection no longer waits about 44 ms.**
+  `HTTPClient` wrote a request in pieces, which TCP held back until the server
+  acknowledged the first (measured on Linux: every HTTP/1.1 request on a
+  reused connection, and some HTTP/2 requests with a body).
+- **A CR or LF in a request's method, target, host or header line is
+  refused** by `HTTPClient`, not written to the wire.
 - **A failed client request keeps its cause.** `HTTPClient` now answers an
   `HTTPTransportError` (an `Error`) whose `reason` is `{cause, phase}`, such
   as `{#econnrefused, #connect}` or `{#timeout, #request}`, so a caller need
@@ -11,7 +30,8 @@
   exception instead of the Symbol, such as `#eaddrinuse`.
 - **The cause of a failed start is no longer read from the error's text.**
   It is the `reason` of Catalina's `ListenerError`, which needs Catalina
-  0.2.11; this package now builds on Buccaneer 0.1.12, which requires it.
+  0.2.11; this package now builds on Buccaneer 0.1.13 and Mint 0.2.4, which
+  also carry the HTTP/2, kept-alive and body-deadline changes above.
   Where no error in the chain records a reason, the cause is the original
   `Exception`.
 - **The port ends with the server.** When an `HTTPServer` actor was killed,

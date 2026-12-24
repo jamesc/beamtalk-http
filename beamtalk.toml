@@ -7,5 +7,5 @@ version = "0.3.11"
 description = "HTTP client and server for Beamtalk"
 
 [dependencies]
-buccaneer = "0.1.12"
-mint = "0.2.3"
+buccaneer = "0.1.13"
+mint = "0.2.4"

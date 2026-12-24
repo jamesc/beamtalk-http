@@ -8,13 +8,14 @@
 /// | `#invalidQuery` | 400 | a query key or value is not valid UTF-8, or has a bad `%` escape |
 /// | `#invalidHeader` | 400 | a header value is not valid UTF-8 |
 /// | `#invalidBody` | 400 | the request body's framing is malformed |
+/// | `#bodyTimeout` | 408 | the whole body did not arrive within `#bodyTimeout` |
 /// | `#bodyTooLarge` | 413 | the body is over `HttpExchangeAdapter maxBodyBytes` |
 /// | `#handlerFailed` | 500 | the handler raised, or answered nothing that can be sent |
 /// | `#notFound` | 404 | no route of an `HTTPRouter` matches, and it has no `notFound:` |
 /// | `#methodNotAllowed` | 405 | a route matches the path but not the method |
 type HTTPServerAnswerReason =
-  | #invalidQuery | #invalidHeader | #invalidBody | #bodyTooLarge | #handlerFailed | #notFound
-  | #methodNotAllowed
+  | #invalidQuery | #invalidHeader | #invalidBody | #bodyTimeout | #bodyTooLarge | #handlerFailed
+  | #notFound | #methodNotAllowed
 
 /// The `#errorResponse` option of `HTTPServer`: a block that gets the
 /// status and the reason and answers the `HTTPResponse` to send instead of
