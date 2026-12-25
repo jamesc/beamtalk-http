@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased: server lifetime, start errors and hot reload
+## 0.4.0
+
+Server lifetime, start errors and hot reload. It needs Beamtalk 0.10.0 or later (`min-beamtalk`); 0.9.0 is not supported.
 
 - **Change in behaviour: a whole request body must arrive within 60 s** when
   the server or `req body` reads it (with Buccaneer's `readAll:`). Before,
@@ -28,8 +30,7 @@
   `HTTPTransportError` (an `Error`) whose `reason` is `{cause, phase}`, such
   as `{#econnrefused, #connect}` or `{#timeout, #request}`, so a caller need
   not match the words of the message. The message is unchanged.
-- **A failed start names its cause again** on a Beamtalk build with
-  beamtalk#7016: `HTTPServerStartError reason` held the underlying
+- **A failed start names its cause again** on Beamtalk 0.10.0: `HTTPServerStartError reason` held the underlying
   exception instead of the Symbol, such as `#eaddrinuse`.
 - **The cause of a failed start is no longer read from the error's text.**
   It is the `reason` of Catalina's `ListenerError`, which needs Catalina
