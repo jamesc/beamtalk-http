@@ -265,6 +265,8 @@ typed Server subclass: HTTPServer
       )
     }
     count := self.acceptors
+    // Buccaneer passes its `#catalina` section on to Catalina, the engine under
+    // it, whose `#numAcceptors` this is.
     count isNil ifFalse: [options := options at: #catalina put: #{#numAcceptors => count}]
     srv := (Buccaneer start: options) unwrap
     self.server := srv
