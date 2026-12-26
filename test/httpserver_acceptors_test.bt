@@ -37,7 +37,7 @@ TestCase subclass: HTTPServerAcceptorsTest
     self assert: (self acceptorsOf: self.srv) equals: 4
 
   testSupervisedServerTakesTheArgument =>
-    sup := SmallServerSup spawn
+    sup := ArgsServerSup spawnWith: #{#port => 0, #handler => self handler, #acceptors => 2}
     server :: HTTPServer := (sup childWithId: #http) unwrap
     count := self acceptorsOf: server
     sup stop

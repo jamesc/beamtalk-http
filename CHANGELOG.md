@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **A wrong option value raises a `type_error`**, also from a supervised
+  server's `withArgs:`. A supervised server started with `#bodyTimeout` `0`,
+  `-1` or `"60s"`, and failed requests with a body. A `#errorResponse` that is
+  no block was accepted, and the default answers were sent. A `#bind` that is
+  no String, or an `#owner` that is no actor or Pid, raised an
+  `HTTPServerStartError` naming an internal method.
 - **`#acceptors`** (new option of `HTTPServer`): the number of processes
   waiting for new connections, also as a `withArgs:` argument of a supervised
   server. The default stays 100, a few hundred processes; `4` makes that about
