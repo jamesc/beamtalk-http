@@ -1,0 +1,8 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// A supervision tree whose `HTTPServer` child gets the tree's arguments.
+typed Supervisor subclass: ArgsServerSup
+
+  childSpecs -> List(SupervisionSpec) =>
+    #((HTTPServer supervisionSpec withId: #http withRestart: #permanent withArgs: self args))

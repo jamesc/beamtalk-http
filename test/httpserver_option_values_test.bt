@@ -1,0 +1,56 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// Wrong option values, from `start:handler:options:` and from the arguments
+/// of a supervised server.
+TestCase subclass: HTTPServerOptionValuesTest
+
+  handler => ValueHandler greeting: "hi"
+
+  wrongValues =>
+    #(
+      {#bind, 123},
+      {#bind, nil},
+      {#owner, "me"},
+      {#errorResponse, "x"},
+      {#bodyTimeout, 0},
+      {#bodyTimeout, -1},
+      {#bodyTimeout, "60s"},
+      {#bodyTimeout, nil}
+    )
+
+  testStartRaisesATypeError =>
+    self wrongValues do: [:wrong |
+      {key, value} := wrong
+      options := Dictionary new at: key put: value
+      self
+        should: [(HTTPServer start: 0 handler: self handler options: options) stop]
+        raise: #type_error
+    ]
+
+  // What a supervisor's child is started with; only a text of the error is kept.
+  testSpawnWithNamesTheOption =>
+    self wrongValues do: [:wrong |
+      {key, value} := wrong
+      args := (Dictionary new at: #port put: 0) at: #handler put: self handler
+      outcome := HTTPServer spawnWith: (args at: key put: value) as: #httpOptionValuesTestServer
+      self assert: outcome isError
+      self assert: (outcome error hint includesSubstring: "Invalid #{key}")
+    ]
+
+  testSupervisedServerWithAWrongValueDoesNotStart =>
+    args := #{#port => 0, #handler => self handler, #bodyTimeout => 0}
+    outcome := Result tryDo: [ArgsServerSup spawnWith: args]
+    self assert: outcome isError
+    self assert: (outcome error printString includesSubstring: "Invalid #bodyTimeout")
+
+  testSpawnWithAWrongHandlerDoesNotStart =>
+    outcome := HTTPServer spawnWith: #{#port => 0, #handler => "x"} as: #httpOptionValuesTestServer
+    self assert: outcome isError
+    self assert: (outcome error hint includesSubstring: "Invalid HTTP handler")
+
+  testNilOwnerAndErrorResponseMeanNone =>
+    options := (Dictionary new at: #owner put: nil) at: #errorResponse put: nil
+    srv := HTTPServer start: 0 handler: self handler options: options
+    self assert: srv isAlive
+    srv stop

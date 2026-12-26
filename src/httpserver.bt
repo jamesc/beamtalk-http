@@ -157,6 +157,8 @@ typed Server subclass: HTTPServer
   /// - `opts` (HttpServerOptions) — the server options, one entry per key below.
   ///
   /// ## Options
+  /// A value of the wrong kind raises a `type_error`, here and from a supervisor's `withArgs:`.
+  ///
   /// - `#bind` (String, default `"127.0.0.1"`) — IP address to bind to; v4 dotted quads and IPv6
   ///   (with `::` compression).
   /// - `#owner` (Actor | Pid, default none) — the server stops when this process ends, for whatever
@@ -181,16 +183,23 @@ typed Server subclass: HTTPServer
   class start: port :: Integer
       handler: handler :: HTTPHandlerLike
       options: opts :: HttpServerOptions -> HTTPServer =>
+    bind := opts at: #bind ifAbsent: ["127.0.0.1"]
+    owner := opts at: #owner ifAbsent: [nil]
+    responder := opts at: #errorResponse ifAbsent: [nil]
+    bodyTimeout := opts at: #bodyTimeout ifAbsent: [60000]
     self checkHandler: handler
-    self checkBodyTimeout: (opts at: #bodyTimeout ifAbsent: [60000])
+    self checkBind: bind
+    self checkOwner: owner
+    self checkErrorResponse: responder
+    self checkBodyTimeout: bodyTimeout
     (opts includesKey: #acceptors) ifTrue: [self checkAcceptors: (opts at: #acceptors)]
     srv := self spawnWith: #{
       #port => port,
       #handler => handler,
-      #bind => (opts at: #bind ifAbsent: ["127.0.0.1"]),
-      #owner => (opts at: #owner ifAbsent: [nil]),
-      #errorResponse => (opts at: #errorResponse ifAbsent: [nil]),
-      #bodyTimeout => (opts at: #bodyTimeout ifAbsent: [60000]),
+      #bind => bind,
+      #owner => owner,
+      #errorResponse => responder,
+      #bodyTimeout => bodyTimeout,
       #acceptors => (opts at: #acceptors ifAbsent: [nil]),
       #keepStartError => true
     }
@@ -214,32 +223,50 @@ typed Server subclass: HTTPServer
       ]
     nil
 
+  /// Raise a `type_error` unless `address` is a String. Whether it is an IP
+  /// address is found out when the server starts.
+  class checkBind: address :: Object -> Nil =>
+    (address isKindOf: String)
+      ifFalse: [self badOption: "Invalid #bind; expected an IP address as a String"]
+    nil
+
+  /// Raise a `type_error` unless `owner` is nil or can be monitored.
+  class checkOwner: owner :: Object -> Nil =>
+    (owner isNil or: [owner respondsTo: #monitor])
+      ifFalse: [self badOption: "Invalid #owner; expected an actor or a Pid"]
+    nil
+
+  /// Raise a `type_error` unless `responder` is nil or takes a status and a
+  /// reason.
+  class checkErrorResponse: responder :: Object -> Nil =>
+    (responder isNil or: [responder respondsTo: #value:value:])
+      ifFalse: [self badOption: "Invalid #errorResponse; expected a block of status and reason"]
+    nil
+
+  class badOption: why :: String -> Never =>
+    Exception signalKind: #type_error class: #HTTPServer selector: #start:handler:options: hint: why
+
   /// Raise a `type_error` unless `ms` is a positive Integer.
   class checkBodyTimeout: ms :: Object -> Nil =>
     ms match: [
       n :: Integer when: [n > 0] -> nil;
-      _ ->
-        Exception
-          signalKind: #type_error
-          class: #HTTPServer
-          selector: #start:handler:options:
-          hint: "Invalid #bodyTimeout; expected a positive Integer of milliseconds"
+      _ -> self badOption: "Invalid #bodyTimeout; expected a positive Integer of milliseconds"
     ]
 
   /// Raise a `type_error` unless `n` is a positive Integer.
   class checkAcceptors: n :: Object -> Nil =>
     n match: [
       count :: Integer when: [count > 0] -> nil;
-      _ ->
-        Exception
-          signalKind: #type_error
-          class: #HTTPServer
-          selector: #start:handler:options:
-          hint: "Invalid #acceptors; expected a positive Integer"
+      _ -> self badOption: "Invalid #acceptors; expected a positive Integer"
     ]
 
   initialize -> Nil =>
     // A supervisor's `withArgs:` does not pass through `start:handler:options:`.
+    HTTPServer checkHandler: self.handler;
+      checkBind: self.bind;
+      checkOwner: self.owner;
+      checkErrorResponse: self.errorResponse;
+      checkBodyTimeout: self.bodyTimeout
     self.acceptors isNil ifFalse: [HTTPServer checkAcceptors: self.acceptors]
     [self listen]
       on: Exception
