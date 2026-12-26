@@ -44,6 +44,11 @@ TestCase subclass: HTTPServerOptionValuesTest
     self assert: outcome isError
     self assert: (outcome error printString includesSubstring: "Invalid #bodyTimeout")
 
+  testSpawnWithAWrongHandlerDoesNotStart =>
+    outcome := HTTPServer spawnWith: #{#port => 0, #handler => "x"} as: #httpOptionValuesTestServer
+    self assert: outcome isError
+    self assert: (outcome error hint includesSubstring: "Invalid HTTP handler")
+
   testNilOwnerAndErrorResponseMeanNone =>
     options := (Dictionary new at: #owner put: nil) at: #errorResponse put: nil
     srv := HTTPServer start: 0 handler: self handler options: options

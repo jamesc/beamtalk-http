@@ -183,19 +183,23 @@ typed Server subclass: HTTPServer
   class start: port :: Integer
       handler: handler :: HTTPHandlerLike
       options: opts :: HttpServerOptions -> HTTPServer =>
+    bind := opts at: #bind ifAbsent: ["127.0.0.1"]
+    owner := opts at: #owner ifAbsent: [nil]
+    responder := opts at: #errorResponse ifAbsent: [nil]
+    bodyTimeout := opts at: #bodyTimeout ifAbsent: [60000]
     self checkHandler: handler
-    self checkBind: (opts at: #bind ifAbsent: ["127.0.0.1"])
-    self checkOwner: (opts at: #owner ifAbsent: [nil])
-    self checkErrorResponse: (opts at: #errorResponse ifAbsent: [nil])
-    self checkBodyTimeout: (opts at: #bodyTimeout ifAbsent: [60000])
+    self checkBind: bind
+    self checkOwner: owner
+    self checkErrorResponse: responder
+    self checkBodyTimeout: bodyTimeout
     (opts includesKey: #acceptors) ifTrue: [self checkAcceptors: (opts at: #acceptors)]
     srv := self spawnWith: #{
       #port => port,
       #handler => handler,
-      #bind => (opts at: #bind ifAbsent: ["127.0.0.1"]),
-      #owner => (opts at: #owner ifAbsent: [nil]),
-      #errorResponse => (opts at: #errorResponse ifAbsent: [nil]),
-      #bodyTimeout => (opts at: #bodyTimeout ifAbsent: [60000]),
+      #bind => bind,
+      #owner => owner,
+      #errorResponse => responder,
+      #bodyTimeout => bodyTimeout,
       #acceptors => (opts at: #acceptors ifAbsent: [nil]),
       #keepStartError => true
     }
@@ -258,7 +262,8 @@ typed Server subclass: HTTPServer
 
   initialize -> Nil =>
     // A supervisor's `withArgs:` does not pass through `start:handler:options:`.
-    HTTPServer checkBind: self.bind;
+    HTTPServer checkHandler: self.handler;
+      checkBind: self.bind;
       checkOwner: self.owner;
       checkErrorResponse: self.errorResponse;
       checkBodyTimeout: self.bodyTimeout
