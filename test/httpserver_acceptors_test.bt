@@ -1,0 +1,94 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// The `#acceptors` option: how many processes wait for new connections.
+TestCase subclass: HTTPServerAcceptorsTest
+  field: srv = nil
+
+  tearDown =>
+    self.srv isNil ifFalse: [self.srv stop]
+    self.srv := nil
+
+  handler => ValueHandler greeting: "hi"
+
+  /// The acceptors of `server`: the children of its engine's acceptor pool.
+  /// The engine is a linked process; a supervised server has two links.
+  acceptorsOf: server -> Integer =>
+    {#links, linked} := Erlang erlang process_info: server pid with: #links
+    pools := linked asArray asList
+      inject: #()
+      into: [:found :link |
+        found ++ (((Erlang supervisor) which_children: link) select: [:child |
+            {id, _, _, _} := child
+            id =:= #acceptorPool
+          ]
+          )
+      ]
+    #[acceptorPool] := pools asArray
+    {_, pool, _, _} := acceptorPool
+    ((Erlang supervisor) which_children: pool) size
+
+  testDefault =>
+    self.srv := HTTPServer start: 0 handler: self handler
+    self assert: (self acceptorsOf: self.srv) equals: 100
+
+  testOptionReachesTheEngine =>
+    self.srv := HTTPServer start: 0 handler: self handler options: #{#acceptors => 4}
+    self assert: (self acceptorsOf: self.srv) equals: 4
+
+  testSupervisedServerTakesTheArgument =>
+    sup := SmallServerSup spawn
+    server :: HTTPServer := (sup childWithId: #http) unwrap
+    count := self acceptorsOf: server
+    sup stop
+    self assert: count equals: 2
+
+  testAcceptorsMustBeAPositiveInteger =>
+    #(0, -1, 1.5, "4", nil) do: [:value |
+      options := Dictionary new at: #acceptors put: value
+      self
+        should: [(HTTPServer start: 0 handler: self handler options: options) stop]
+        raise: #type_error
+    ]
+
+  // `spawnWith:` is how a supervisor starts a child, and keeps a text of the error.
+  testWrongArgumentFailsASpawn =>
+    outcome := HTTPServer
+      spawnWith: #{#port => 0, #handler => self handler, #acceptors => 0}
+      as: #httpAcceptorsTestServer
+    self assert: outcome isError
+    self assert: (outcome error hint includesSubstring: "Invalid #acceptors")
+
+  // Each handler waits until all five requests are being handled.
+  testOneAcceptorServesSimultaneousRequests =>
+    arrived := AtomicCounter new: #httpAcceptorsTestArrived
+    self.srv := HTTPServer
+      start: 0
+      handler: [:req |
+        arrived increment
+        waited := 0
+        [arrived value < 5 and: [waited < 250]] whileTrue: [
+          Timer sleep: 20
+          waited := waited + 1
+        ]
+        HTTPResponse new: #{#status => 200, #body => (arrived value) printString}
+      ]
+      options: #{#acceptors => 1}
+    clients := (1 to: 5)
+      inject: #()
+      into: [:acc :_i |
+        client := ((Erlang gen_tcp)
+          connect: {127, 0, 0, 1}
+          with: self.srv port
+          with: #(#binary, {#packet, #raw}, {#active, #false})
+        ) unwrap
+        (Erlang gen_tcp) send: client with: "GET / HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n"
+        acc add: client
+      ]
+    answers := clients collect: [:client |
+      answer := ((Erlang gen_tcp) recv: client with: 0 with: 10000) unwrap asStringUnchecked
+      (Erlang gen_tcp) close: client
+      answer
+    ]
+    arrived delete
+    answers do: [:answer | self assert: (answer endsWith: "5")]

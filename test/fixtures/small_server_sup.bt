@@ -1,0 +1,14 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// A supervision tree whose `HTTPServer` child is given `#acceptors`.
+typed Supervisor subclass: SmallServerSup
+
+  childSpecs -> List(SupervisionSpec) =>
+    #(
+      (HTTPServer supervisionSpec
+        withId: #http
+        withRestart: #permanent
+        withArgs: #{#port => 0, #handler => ValueHandler new, #acceptors => 2}
+      )
+    )

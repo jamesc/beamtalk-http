@@ -36,7 +36,8 @@ type HttpServerOptions = #{
   ?#bind => String,
   ?#owner => Actor | Pid,
   ?#errorResponse => HTTPErrorResponder,
-  ?#bodyTimeout => Integer
+  ?#bodyTimeout => Integer,
+  ?#acceptors => Integer
 }
 
 /// HTTPServer — HTTP server actor for Beamtalk, served by Buccaneer.
@@ -69,7 +70,7 @@ type HttpServerOptions = #{
 /// - Supervise it: `HTTPServer supervisionSpec withId: #http withRestart:
 ///   #permanent withArgs: #{ #port => 8080, #handler => handler }` as a child
 ///   of a `Supervisor` (the arguments are `port`, `handler`,
-///   `bind`, `errorResponse` and `bodyTimeout`).
+///   `bind`, `errorResponse`, `bodyTimeout` and `acceptors`).
 ///
 /// ```beamtalk
 /// Actor subclass: Dashboard
@@ -112,6 +113,8 @@ typed Server subclass: HTTPServer
   state: bind :: String = "127.0.0.1"
   state: errorResponse :: HTTPErrorResponder | Nil = nil
   state: bodyTimeout :: Integer = 60000
+  // nil leaves the number to the engine.
+  state: acceptors :: Integer | Nil = nil
   // Whose end ends this server, and the monitor on it.
   state: owner :: Actor | Pid | Nil = nil
   state: ownerMonitor :: Reference | Nil = nil
@@ -165,6 +168,10 @@ typed Server subclass: HTTPServer
   ///   answers 408. An 8 MB upload in 60 s needs about 1.1 Mbit/s. `req readChunk` is not held to
   ///   it: each read has its own time limit there. Anything but a positive Integer raises a
   ///   `type_error`.
+  /// - `#acceptors` (Integer, default `100`) — processes waiting for new connections, each with its
+  ///   own supervisors. Set it low, such as `4`, for a local or low-traffic server.
+  ///   It also limits simultaneous connections, to 16,384 for each acceptor. Anything but a
+  ///   positive Integer raises a `type_error`.
   ///
   /// ## Examples
   /// ```beamtalk
@@ -176,6 +183,7 @@ typed Server subclass: HTTPServer
       options: opts :: HttpServerOptions -> HTTPServer =>
     self checkHandler: handler
     self checkBodyTimeout: (opts at: #bodyTimeout ifAbsent: [60000])
+    (opts includesKey: #acceptors) ifTrue: [self checkAcceptors: (opts at: #acceptors)]
     srv := self spawnWith: #{
       #port => port,
       #handler => handler,
@@ -183,6 +191,7 @@ typed Server subclass: HTTPServer
       #owner => (opts at: #owner ifAbsent: [nil]),
       #errorResponse => (opts at: #errorResponse ifAbsent: [nil]),
       #bodyTimeout => (opts at: #bodyTimeout ifAbsent: [60000]),
+      #acceptors => (opts at: #acceptors ifAbsent: [nil]),
       #keepStartError => true
     }
     failure := srv startError
@@ -217,7 +226,21 @@ typed Server subclass: HTTPServer
           hint: "Invalid #bodyTimeout; expected a positive Integer of milliseconds"
     ]
 
+  /// Raise a `type_error` unless `n` is a positive Integer.
+  class checkAcceptors: n :: Object -> Nil =>
+    n match: [
+      count :: Integer when: [count > 0] -> nil;
+      _ ->
+        Exception
+          signalKind: #type_error
+          class: #HTTPServer
+          selector: #start:handler:options:
+          hint: "Invalid #acceptors; expected a positive Integer"
+    ]
+
   initialize -> Nil =>
+    // A supervisor's `withArgs:` does not pass through `start:handler:options:`.
+    self.acceptors isNil ifFalse: [HTTPServer checkAcceptors: self.acceptors]
     [self listen]
       on: Exception
       do: [:e |
@@ -229,7 +252,7 @@ typed Server subclass: HTTPServer
 
   listen -> Nil =>
     {ip, inet6} := HttpExchangeAdapter parseBind: self.bind
-    srv := (Buccaneer start: #{
+    options := #{
       #port => self.port,
       #ip => ip,
       #inet6 => inet6,
@@ -241,7 +264,11 @@ typed Server subclass: HTTPServer
         bodyTimeout: self.bodyTimeout
       )
     }
-    ) unwrap
+    count := self.acceptors
+    // Buccaneer passes its `#catalina` section on to Catalina, the engine under
+    // it, whose `#numAcceptors` this is.
+    count isNil ifFalse: [options := options at: #catalina put: #{#numAcceptors => count}]
+    srv := (Buccaneer start: options) unwrap
     self.server := srv
     self tieTo: srv
     info := srv listenerInfo unwrap

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **`#acceptors`** (new option of `HTTPServer`): the number of processes
+  waiting for new connections, also as a `withArgs:` argument of a supervised
+  server. The default stays 100, a few hundred processes; `4` makes that about
+  20, for a local or low-traffic server. Each acceptor allows 16,384 simultaneous
+  connections, so fewer acceptors lower that limit too.
+
 ## 0.4.0
 
 Server lifetime, start errors and hot reload. It needs Beamtalk 0.10.0 or later (`min-beamtalk`); 0.9.0 is not supported.
