@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.1
+
+**A server with a wrong option value now refuses to start**, with a `type_error`.
 
 - **A wrong option value raises a `type_error`**, also from a supervised
   server's `withArgs:`. A supervised server started with `#bodyTimeout` `0`,
