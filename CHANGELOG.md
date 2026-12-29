@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Classes that only this package uses are now `internal`: `HTTPClientUrl`, `HttpExchangeHandler` and `HttpWebSocketAdapter`, and with the first the class method `HTTPClient urlParts:`. The compiler refuses their names in another package (E0401, E0403 for the method). `HTTPClient parseUrl:` stays as it was. The next release therefore needs a new series, 0.6.0 (BT-7390).
+
 ## 0.5.0
 
 A limit for WebSocket messages, and no request headers kept by a WebSocket
