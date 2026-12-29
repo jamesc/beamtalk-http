@@ -8,7 +8,7 @@
 /// of the module that made it, so once that class has been reloaded twice
 /// its code is gone and every request would fail. A message finds the
 /// current code.
-sealed typed Value subclass: HttpExchangeHandler
+internal sealed typed Value subclass: HttpExchangeHandler
   /// The handler `HTTPServer` was started with.
   field: handler :: Object = nil
   /// `HttpExchangeAdapter handlerKind:`'s verdict on it, decided once at

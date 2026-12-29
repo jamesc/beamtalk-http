@@ -8,12 +8,13 @@
 /// client itself works from this typed value.
 ///
 /// ## Examples
+/// `urlParts:` is internal, so this works only inside this package.
 /// ```beamtalk
 /// u := (HTTPClient urlParts: "http://localhost:8080/api?q=1") unwrap
 /// u port   // => 8080
 /// u path   // => "/api?q=1"
 /// ```
-sealed typed Value subclass: HTTPClientUrl
+internal sealed typed Value subclass: HTTPClientUrl
   /// `"http"` or `"https"`.
   field: scheme :: String = "http"
   /// The host, IPv6 literals unbracketed (`"::1"`).

@@ -24,7 +24,7 @@
 ///
 /// `terminate:` answers the handler's `onClose:` answer so tests can
 /// observe it; the engine ignores it.
-sealed typed Value subclass: HttpWebSocketAdapter
+internal sealed typed Value subclass: HttpWebSocketAdapter
   field: handlerClass :: Dynamic = nil
   field: state :: Dynamic = nil
   field: ws :: WebSocketHandle | Nil = nil

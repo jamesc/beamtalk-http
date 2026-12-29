@@ -590,7 +590,7 @@ typed Actor subclass: HTTPClient
   /// `parseUrl:` as a typed `HTTPClientUrl`: the parts the client
   /// connects with, or `Result error:` for anything that is not an
   /// `http(s)` URL with a host.
-  class urlParts: url :: Object -> Result(HTTPClientUrl, Exception) =>
+  class internal urlParts: url :: Object -> Result(HTTPClientUrl, Exception) =>
     (url isKindOf: String) ifFalse: [^self httpError: "Invalid URL"]
     raw := (Erlang uri_string) parse: url
     (raw isKindOf: Dictionary) ifFalse: [^self httpError: "Invalid URL"]
