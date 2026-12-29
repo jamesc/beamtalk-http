@@ -8,6 +8,7 @@
 /// client itself works from this typed value.
 ///
 /// ## Examples
+/// `urlParts:` is internal, so this works only inside this package.
 /// ```beamtalk
 /// u := (HTTPClient urlParts: "http://localhost:8080/api?q=1") unwrap
 /// u port   // => 8080
