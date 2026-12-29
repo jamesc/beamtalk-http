@@ -7,13 +7,14 @@
 /// handle. The handler never hands `ws` to the actor — only the pid
 /// — so nothing outside the connection process touches the handle.
 sealed typed Value subclass: WsActorHandler
-  field: room :: Object = nil
-  field: wspid :: Object = nil
+  field: room :: Dynamic = nil
+  field: wspid :: Dynamic = nil
 
   class onOpen: ws :: WebSocketHandle request: _req :: HTTPRequest -> WsActorHandler =>
     room := WsRoomActor spawn
-    room join: ws pid!
-    (self new withRoom: room) withWspid: ws pid
+    pid :: Dynamic := ws pid
+    room join: pid!
+    (self new withRoom: room) withWspid: pid
 
   onText: text :: String ws: _ws :: WebSocketHandle -> WsActorHandler =>
     self room post: text!

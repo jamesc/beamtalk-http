@@ -343,10 +343,9 @@ TestCase subclass: HTTPServerTest
   // BT-4172: binary fields still render — `asStringUnchecked` is exact
   // for valid UTF-8 and keeps printString working across the flip.
   testHTTPRequestPrintStringWithBinaryFields =>
-    req := HTTPRequest new: #{
-      #method => Binary fromBytes: #(71, 69, 84),
-      #path => Binary fromBytes: #(47, 120)
-    }
+    method :: Dynamic := Binary fromBytes: #(71, 69, 84)
+    path :: Dynamic := Binary fromBytes: #(47, 120)
+    req := HTTPRequest new: #{#method => method, #path => path}
     self assert: req printString equals: "an HTTPRequest(GET /x)"
 
   testHTTPRequestPrintString =>
