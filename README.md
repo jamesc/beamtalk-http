@@ -15,7 +15,7 @@ Add the dependency to your `beamtalk.toml`:
 
 ```toml
 [dependencies]
-http = "0.4.1"
+http = "0.5.0"
 ```
 
 Then run:

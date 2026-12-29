@@ -3,10 +3,10 @@
 
 [package]
 name = "http"
-version = "0.4.1"
+version = "0.5.0"
 description = "HTTP client and server for Beamtalk"
 min-beamtalk = "0.10.0"
 
 [dependencies]
-buccaneer = "0.1.13"
+buccaneer = "0.1.15"
 mint = "0.2.4"
