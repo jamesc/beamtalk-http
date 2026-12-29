@@ -10,6 +10,7 @@ TestCase subclass: WebSocketHeadersTest
     self.srv := HTTPServer
       start: 0
       handler: [:req |
+        req path =:= "/sent" ifTrue: [_ := req exchange sendResp: 200 headers: #() body: "sent"]
         req path =:= "/plain"
           ifTrue: [HTTPResponse new: #{#status => 200, #body => "ok"}]
           ifFalse: [HTTPResponse upgradeWebSocket: WsProbeHandler]
@@ -57,4 +58,30 @@ TestCase subclass: WebSocketHeadersTest
     self assert: ((Erlang gen_tcp) recv: client with: 0 with: 5000) isError
     logged := LogCapture await: "wsProbe open crash" in: log
     self assert: (logged includesSubstring: "wsProbe open crash")
+    self deny: (logged includesSubstring: "KNOWNCOOKIE")
+
+  // The handler sent a response itself and then asked for the upgrade: the
+  // engine raises and the connection's process crashes, and its report
+  // prints the process dictionary.
+  testAnUpgradeThatRaisesLogsNoHeader =>
+    log := LogCapture attach: #wsHeadersLog
+    client := WsTestClient connect: self.srv port
+    head := WsTestClient handshake: client path: "/sent" extra: "cookie: session=KNOWNCOOKIE\r\n"
+    self assert: (head includesSubstring: "200")
+    logged := LogCapture await: "already_sent" in: log
+    self assert: (logged includesSubstring: "already_sent")
+    self deny: (logged includesSubstring: "KNOWNCOOKIE")
+
+  // The engine refuses a bad handshake after the adapter was made: it
+  // answers 400 and closes, so no later request runs in that process.
+  testARefusedHandshakeEndsTheConnection =>
+    log := LogCapture attach: #wsHeadersLog
+    client := WsTestClient connect: self.srv port
+    head := WsTestClient
+      handshake: client
+      path: "/ws"
+      extra: "sec-websocket-version: 12\r\ncookie: session=KNOWNCOOKIE\r\n"
+    self assert: (head includesSubstring: "400")
+    self assert: ((Erlang gen_tcp) recv: client with: 0 with: 5000) isError
+    logged := LogCapture await: "sec-websocket-version" in: log
     self deny: (logged includesSubstring: "KNOWNCOOKIE")

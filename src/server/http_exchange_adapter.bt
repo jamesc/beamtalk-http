@@ -211,9 +211,16 @@ typed Object subclass: HttpExchangeAdapter
   class runUpgrade: ex :: Exchange
       response: resp :: HTTPResponse
       request: req :: HTTPRequest -> Object =>
-    ex
-      upgradeToWebSocket: (HttpWebSocketAdapter handler: resp websocketHandler request: req)
-      options: #{}
+    adapter := HttpWebSocketAdapter handler: resp websocketHandler request: req
+    // Raises when the handler already sent a response itself. The adapter's
+    // `init` won't run then, so the request leaves the process dictionary
+    // here: the process crashes, and its report prints the dictionary.
+    [ex upgradeToWebSocket: adapter options: #{}]
+      on: Exception
+      do: [:e |
+        ProcessDictionary erase: HttpWebSocketAdapter requestKey
+        e pass
+      ]
 
   class runStream: ex :: Exchange
       block: block :: Block(HttpChunkWriter, Object)
