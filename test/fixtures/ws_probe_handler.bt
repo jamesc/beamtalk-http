@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// Test `WebSocketHandler`: answers a text or binary frame with its size,
-/// and raises on opening "/crash".
+/// and raises on opening "/crash" and on the text "crash".
 sealed typed Value subclass: WsProbeHandler
 
   class onOpen: _ws :: WebSocketHandle request: req :: HTTPRequest -> WsProbeHandler =>
@@ -10,6 +10,7 @@ sealed typed Value subclass: WsProbeHandler
     self new
 
   onText: text :: String ws: ws :: WebSocketHandle -> WsProbeHandler =>
+    text =:= "crash" ifTrue: [Error signal: "wsProbe text crash"]
     _ := ws sendText: text size printString
     self
 
