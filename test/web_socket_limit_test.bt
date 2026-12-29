@@ -1,0 +1,119 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// The `#maxMessageSize` option, over real sockets: what goes through, what
+/// ends the connection with 1009, and when.
+TestCase subclass: WebSocketLimitTest
+  field: srv = nil
+
+  tearDown =>
+    self.srv isNil ifFalse: [self.srv stop]
+    self.srv := nil
+
+  handler => [:_req | HTTPResponse upgradeWebSocket: WsProbeHandler]
+
+  serve: options => HTTPServer start: 0 handler: self handler options: options
+
+  client: port :: Integer => self client: port extra: ""
+
+  client: port :: Integer extra: extra :: String =>
+    client := WsTestClient connect: port
+    head := WsTestClient handshake: client path: "/ws" extra: extra
+    self assert: (head includesSubstring: "101")
+    self deny: (head includesSubstring: "sec-websocket-extensions")
+    client
+
+  bytes: n :: Integer -> Binary => Erlang binary copy: "x" with: n
+
+  /// The handler got a message of `size` bytes and answered its size.
+  assert: client got: size :: Integer =>
+    {op, data} := WsTestClient recvFrame: client
+    self assert: op equals: #text
+    self assert: (data asStringUnchecked) equals: size printString
+
+  /// The server ended the connection with `code`.
+  assert: client closedWith: code :: Integer =>
+    {op, data} := WsTestClient recvFrame: client
+    self assert: op equals: #close
+    self assert: (WsTestClient closeCode: data) equals: code
+    self assert: ((Erlang gen_tcp) recv: client with: 0 with: 5000) isError
+
+  // The header of a frame has another size for payloads up to 125, up to
+  // 65,535 and over it, and the engine's limit counts it.
+  testAFrameJustBelowAndJustAboveTheLimit =>
+    #(125, 126, 65535, 65536, 100000) do: [:max |
+      srv := self serve: #{#maxMessageSize => max}
+      client := self client: srv port
+      WsTestClient sendBinary: client data: (self bytes: max)
+      self assert: client got: max
+      // Only the header: the server does not wait for the payload.
+      WsTestClient send: client bytes: (WsTestClient header: 130 length: max + 1)
+      WsTestClient send: client bytes: <<1:8, 2:8, 3:8, 4:8>>
+      self assert: client closedWith: 1009
+      srv stop
+    ]
+
+  testFragmentsJustBelowAndJustAboveTheLimit =>
+    self.srv := self serve: #{#maxMessageSize => 65536}
+    half := self bytes: 32768
+    client := self client: self.srv port
+    WsTestClient send: client bytes: (WsTestClient maskedFrame: 2 bytes: half)
+    WsTestClient send: client bytes: (WsTestClient maskedFrame: 128 bytes: half)
+    self assert: client got: 65536
+    WsTestClient send: client bytes: (WsTestClient maskedFrame: 2 bytes: half)
+    WsTestClient send: client bytes: (WsTestClient maskedFrame: 0 bytes: half)
+    // Not the last fragment: the message is still unfinished.
+    WsTestClient send: client bytes: (WsTestClient maskedFrame: 0 bytes: "x")
+    self assert: client closedWith: 1009
+
+  testTinyPieces =>
+    self.srv := self serve: #{#maxMessageSize => 65536}
+    first := WsTestClient maskedFrame: 1 bytes: "x"
+    piece := WsTestClient maskedFrame: 0 bytes: "x"
+    last := WsTestClient maskedFrame: 128 bytes: "x"
+    client := self client: self.srv port
+    WsTestClient send: client bytes: first
+    WsTestClient send: client bytes: (Erlang binary copy: piece with: 65534)
+    WsTestClient send: client bytes: last
+    self assert: client got: 65536
+    WsTestClient send: client bytes: first
+    WsTestClient send: client bytes: (Erlang binary copy: piece with: 65536)
+    self assert: client closedWith: 1009
+
+  testAPingGoesThroughAtTheSmallestLimit =>
+    self.srv := self serve: #{#maxMessageSize => 125}
+    client := self client: self.srv port
+    WsTestClient send: client bytes: (WsTestClient maskedFrame: 137 bytes: (self bytes: 125))
+    {op, data} := WsTestClient recvFrame: client
+    self assert: op equals: #pong
+    self assert: data size equals: 125
+
+  // `HTTPServer` negotiates no compression, so no message can be larger than
+  // its bytes on the wire.
+  testNoCompressedMessages =>
+    self.srv := self serve: #{#maxMessageSize => 65536}
+    client := self client: self.srv port extra: "sec-websocket-extensions: permessage-deflate\r\n"
+    WsTestClient send: client bytes: (WsTestClient maskedFrame: 193 bytes: "x")
+    self assert: client closedWith: 1002
+
+  testWithoutTheOptionTheLimitIsTheEngines =>
+    self.srv := self serve: #{}
+    client := self client: self.srv port
+    WsTestClient sendBinary: client data: (self bytes: 1000000)
+    self assert: client got: 1000000
+    WsTestClient send: client bytes: (WsTestClient header: 130 length: 8000001)
+    WsTestClient send: client bytes: <<1:8, 2:8, 3:8, 4:8>>
+    self assert: client closedWith: 1009
+
+  testSupervisedServerTakesTheArgument =>
+    sup := ArgsServerSup spawnWith: #{
+      #port => 0,
+      #handler => self handler,
+      #maxMessageSize => 65536
+    }
+    server :: HTTPServer := (sup childWithId: #http) unwrap
+    client := self client: server port
+    WsTestClient send: client bytes: (WsTestClient header: 130 length: 65537)
+    WsTestClient send: client bytes: <<1:8, 2:8, 3:8, 4:8>>
+    self assert: client closedWith: 1009
+    sup stop

@@ -325,6 +325,27 @@ go out through `ws` (`sendText:`, `sendBinary:`, `close:`,
 may keep in a field. Like the streaming handles, it is owner-bound:
 anything but the connection process raises `#not_owner`.
 
+`#maxMessageSize` sets the largest message a client may send, in bytes,
+whether it comes in one frame or in fragments:
+
+```beamtalk
+HTTPServer start: 8080 handler: handler options: #{#maxMessageSize => 65536}
+```
+
+A larger one ends the connection with close code 1009 at the frame that
+goes past the limit. A single frame that is too large is refused from its
+header, before its payload is read. The default is 8 MB, the limit of a
+request body, so set it if your messages are small: until a message is
+complete, the server holds what has arrived of it, for every connection.
+The smallest value is 125, the size a ping may have. The server negotiates
+no compression, so a message is never larger than its bytes on the wire.
+
+The upgrade request goes to `onOpen:request:` alone. Keep what you need
+of it in a field in `onOpen:request:`, and not the whole request: its headers
+can hold cookies and tokens, and a crash report prints the handler's fields.
+If `onOpen:request:` raises, the connection closes with 1011 and the error is
+logged.
+
 A handler that wants an actor forwards to one itself: create or look
 up the actor in `onOpen:`, keep it in a field, and cast each message
 to it. The actor pushes back by sending a message to the connection

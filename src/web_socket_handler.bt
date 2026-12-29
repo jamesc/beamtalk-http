@@ -37,6 +37,10 @@ Protocol define: WebSocketHandler
   /// the upgrade's `HTTPRequest`. Answers the handler Value that later
   /// callbacks evolve.
   ///
+  /// Keep what you need of the request in a field, and not the request: its
+  /// headers can hold cookies and tokens, and a crash report prints the
+  /// handler's fields. A raise closes the connection with 1011.
+  ///
   /// ## Arguments
   /// - `ws` (WebSocketHandle) — the connection-owned handle.
   /// - `req` (HTTPRequest) — the upgrade request.

@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- **`#maxMessageSize`** (new option of `HTTPServer`): the largest WebSocket
+  message a client may send, in bytes, in one frame or in fragments, also as a
+  `withArgs:` argument of a supervised server. A larger one ends the connection
+  with close code 1009 at the frame that goes past it, not once all of it has
+  arrived. The default stays 8 MB, the limit of a request body.
+- **A WebSocket connection's adapter no longer keeps the upgrade request**,
+  whose headers can hold cookies and tokens. Only what the handler keeps in
+  `onOpen:request:` stays. Buccaneer up to 0.1.14 keeps a copy of its own, which
+  a crash report still prints.
+- **A raise in `onOpen:request:` closes the connection with 1011 and logs the
+  error**, where the connection's process crashed. Its crash report could print
+  the request.
+
 ## 0.4.1
 
 **A server with a wrong option value now refuses to start**, with a `type_error`.

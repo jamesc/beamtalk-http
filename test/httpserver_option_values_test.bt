@@ -16,7 +16,10 @@ TestCase subclass: HTTPServerOptionValuesTest
       {#bodyTimeout, 0},
       {#bodyTimeout, -1},
       {#bodyTimeout, "60s"},
-      {#bodyTimeout, nil}
+      {#bodyTimeout, nil},
+      {#maxMessageSize, 124},
+      {#maxMessageSize, 65536.0},
+      {#maxMessageSize, "64KB"}
     )
 
   testStartRaisesATypeError =>
