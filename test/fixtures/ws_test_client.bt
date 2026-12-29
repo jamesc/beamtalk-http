@@ -2,9 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// Minimal raw-socket WebSocket client for upgrade tests: a masked
-/// handshake, masked text/binary/close sends, and single-frame
-/// receives. Payloads must stay under 126 bytes; the engine suite
-/// covers larger frames.
+/// handshake, masked frames of any size, and single-frame receives.
 Object subclass: WsTestClient
 
   /// Open a raw TCP connection to `port` on localhost.
@@ -18,10 +16,15 @@ Object subclass: WsTestClient
   /// Run the opening handshake for `path`. Answers the response head;
   /// the test asserts the 101 on it.
   class handshake: sock :: Object path: path :: String -> String =>
+    self handshake: sock path: path extra: ""
+
+  /// `handshake:path:` with `extra` header lines, each ending in CRLF.
+  class handshake: sock :: Object path: path :: String extra: extra :: String -> String =>
     (Erlang gen_tcp)
       send: sock
       with: ("GET " ++ path
-        ++ " HTTP/1.1\r\nhost: localhost\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\nsec-websocket-version: 13\r\n\r\n"
+        ++ " HTTP/1.1\r\nhost: localhost\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\nsec-websocket-version: 13\r\n"
+        ++ extra ++ "\r\n"
       )
     head := ""
     [(head includesSubstring: "\r\n\r\n") not]
@@ -43,11 +46,22 @@ Object subclass: WsTestClient
   /// One masked client frame for `opcode` over `data`, with a fixed
   /// mask through the engine's own masking.
   class maskedFrame: opcode :: Integer data: data :: Binary -> Binary =>
+    self maskedFrame: 128 + opcode bytes: data
+
+  /// A masked frame whose first byte (FIN, RSV and opcode) is `first`.
+  class maskedFrame: first :: Integer bytes: data :: Binary -> Binary =>
     mask := Binary fromBytes: #(1, 2, 3, 4)
-    masked := WebSocketOps mask: data with: mask
-    len := data size
-    len > 125 ifTrue: [Error signal: "WsTestClient only sends frames under 126 bytes"]
-    Binary fromIolist: #((Binary fromBytes: #((128 + opcode), (128 + len))), mask, masked)
+    head := self header: first length: data size
+    Binary fromIolist: #(head, mask, (WebSocketOps mask: data with: mask))
+
+  /// The first bytes of a masked frame, up to its mask.
+  class header: first :: Integer length: len :: Integer -> Binary =>
+    len <= 125 ifTrue: [^<<first:8, 1:1, len:7>>]
+    len <= 65535 ifTrue: [^<<first:8, 1:1, 126:7, len:16>>]
+    <<first:8, 1:1, 127:7, len:64>>
+
+  class send: sock :: Object bytes: bytes :: Binary =>
+    (Erlang gen_tcp) send: sock with: bytes
 
   /// Read one server frame. Answers `{opcode, data}` with `#text`,
   /// `#binary`, `#close`, `#ping` or `#pong`.

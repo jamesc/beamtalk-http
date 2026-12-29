@@ -37,7 +37,8 @@ type HttpServerOptions = #{
   ?#owner => Actor | Pid,
   ?#errorResponse => HTTPErrorResponder,
   ?#bodyTimeout => Integer,
-  ?#acceptors => Integer
+  ?#acceptors => Integer,
+  ?#maxMessageSize => Integer
 }
 
 /// HTTPServer — HTTP server actor for Beamtalk, served by Buccaneer.
@@ -70,7 +71,8 @@ type HttpServerOptions = #{
 /// - Supervise it: `HTTPServer supervisionSpec withId: #http withRestart:
 ///   #permanent withArgs: #{ #port => 8080, #handler => handler }` as a child
 ///   of a `Supervisor` (the arguments are `port`, `handler`,
-///   `bind`, `errorResponse`, `bodyTimeout` and `acceptors`).
+///   `bind`, `errorResponse`, `bodyTimeout`, `acceptors` and
+///   `maxMessageSize`).
 ///
 /// ```beamtalk
 /// Actor subclass: Dashboard
@@ -115,6 +117,8 @@ typed Server subclass: HTTPServer
   state: bodyTimeout :: Integer = 60000
   // nil leaves the number to the engine.
   state: acceptors :: Integer | Nil = nil
+  // nil leaves the limit to the engine.
+  state: maxMessageSize :: Integer | Nil = nil
   // Whose end ends this server, and the monitor on it.
   state: owner :: Actor | Pid | Nil = nil
   state: ownerMonitor :: Reference | Nil = nil
@@ -174,6 +178,11 @@ typed Server subclass: HTTPServer
   ///   own supervisors. Set it low, such as `4`, for a local or low-traffic server.
   ///   It also limits simultaneous connections, to 16,384 for each acceptor. Anything but a
   ///   positive Integer raises a `type_error`.
+  /// - `#maxMessageSize` (Integer, default 8 MB) — the largest WebSocket message a client may send,
+  ///   in bytes, in one frame or in fragments. The connection ends with close code 1009 at the
+  ///   frame that goes past it: from its header if the frame alone is too large, before its payload
+  ///   is read. The default is the limit of a request body. Anything but an Integer of at least
+  ///   125, the size a ping or close frame may have, raises a `type_error`.
   ///
   /// ## Examples
   /// ```beamtalk
@@ -193,6 +202,8 @@ typed Server subclass: HTTPServer
     self checkErrorResponse: responder
     self checkBodyTimeout: bodyTimeout
     (opts includesKey: #acceptors) ifTrue: [self checkAcceptors: (opts at: #acceptors)]
+    (opts includesKey: #maxMessageSize)
+      ifTrue: [self checkMaxMessageSize: (opts at: #maxMessageSize)]
     srv := self spawnWith: #{
       #port => port,
       #handler => handler,
@@ -201,6 +212,7 @@ typed Server subclass: HTTPServer
       #errorResponse => responder,
       #bodyTimeout => bodyTimeout,
       #acceptors => (opts at: #acceptors ifAbsent: [nil]),
+      #maxMessageSize => (opts at: #maxMessageSize ifAbsent: [nil]),
       #keepStartError => true
     }
     failure := srv startError
@@ -260,6 +272,22 @@ typed Server subclass: HTTPServer
       _ -> self badOption: "Invalid #acceptors; expected a positive Integer"
     ]
 
+  /// Raise a `type_error` unless `n` is an Integer of at least 125: a
+  /// control frame, such as a ping, may have that many bytes (RFC 6455 §5.5).
+  class checkMaxMessageSize: n :: Object -> Nil =>
+    n match: [
+      bytes :: Integer when: [bytes >= 125] -> nil;
+      _ -> self badOption: "Invalid #maxMessageSize; expected an Integer of at least 125 bytes"
+    ]
+
+  /// The engine's `#websocket` section for messages of at most `max` bytes.
+  /// Its `#maxFrameSize` counts the frame's header too, whose size follows
+  /// from the payload's (RFC 6455 §5.2): with the header of a `max` byte
+  /// payload, a frame one byte larger is refused.
+  class webSocketLimits: max :: Integer -> Dictionary(Symbol, Integer) =>
+    header := max <= 125 ifTrue: [6] ifFalse: [max <= 65535 ifTrue: [8] ifFalse: [14]]
+    #{#maxFrameSize => max + header, #maxFragmentedMessageSize => max}
+
   initialize -> Nil =>
     // A supervisor's `withArgs:` does not pass through `start:handler:options:`.
     HTTPServer checkHandler: self.handler;
@@ -268,6 +296,7 @@ typed Server subclass: HTTPServer
       checkErrorResponse: self.errorResponse;
       checkBodyTimeout: self.bodyTimeout
     self.acceptors isNil ifFalse: [HTTPServer checkAcceptors: self.acceptors]
+    self.maxMessageSize isNil ifFalse: [HTTPServer checkMaxMessageSize: self.maxMessageSize]
     [self listen]
       on: Exception
       do: [:e |
@@ -295,6 +324,8 @@ typed Server subclass: HTTPServer
     // Buccaneer passes its `#catalina` section on to Catalina, the engine under
     // it, whose `#numAcceptors` this is.
     count isNil ifFalse: [options := options at: #catalina put: #{#numAcceptors => count}]
+    max := self.maxMessageSize
+    max isNil ifFalse: [options := options at: #websocket put: (HTTPServer webSocketLimits: max)]
     srv := (Buccaneer start: options) unwrap
     self.server := srv
     self tieTo: srv

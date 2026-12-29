@@ -4,8 +4,13 @@
 /// HttpWebSocketAdapter — Buccaneer's `WebSock` over a beamtalk-http
 /// `WebSocketHandler`.
 ///
-/// A Value holding the handler class, the upgrade's `HTTPRequest`,
-/// the current handler state and the `WebSocketHandle`. The engine
+/// A Value holding the handler class, the current handler state and
+/// the `WebSocketHandle`. The upgrade's `HTTPRequest` is no field of it:
+/// the engine keeps the adapter it was given for as long as the
+/// connection is open, and a crash report prints it, cookies and tokens
+/// among the request's headers included. The request waits in the process
+/// dictionary until `init` takes it out for `onOpen:request:`, so a
+/// connection holds of it only what the handler keeps. The engine
 /// drives it in the connection process: `init` builds the handle
 /// and answers the handler's first state, `handleIn:` runs the data
 /// callbacks, `handleInfo:` runs `onInfo:` (or answers a queued
@@ -21,26 +26,42 @@
 /// observe it; the engine ignores it.
 sealed typed Value subclass: HttpWebSocketAdapter
   field: handlerClass :: Dynamic = nil
-  field: request :: Object = nil
   field: state :: Dynamic = nil
   field: ws :: WebSocketHandle | Nil = nil
 
   /// A handler for `handlerClass` and the upgrade's `request`. The
   /// handle and first state arrive in `init`, in the connection
-  /// process.
+  /// process, which must also be the caller here (see `requestKey`).
   ///
   /// ## Arguments
   /// - `hc` (Object) — the `WebSocketHandler` class.
   /// - `req` (HTTPRequest) — the upgrade request, passed to
   ///   `onOpen:request:`.
   class handler: hc :: Object request: req :: HTTPRequest -> HttpWebSocketAdapter =>
-    (self new withHandlerClass: hc) withRequest: req
+    ProcessDictionary at: self requestKey put: req
+    self new withHandlerClass: hc
+
+  /// The process dictionary key of the request until `init` (reserved).
+  class requestKey -> Symbol => #beamtalkHttpWsRequest
 
   init -> WebSocketResult =>
     handle := WebSocketHandle for: Pid current
+    request := ProcessDictionary erase: HttpWebSocketAdapter requestKey
     self openQueue
-    first := self handlerClass onOpen: handle request: self request
+    first := [self handlerClass onOpen: handle request: request]
+      on: Exception
+      do: [:e | ^self openFailed: e]
     ((self withState: first) withWs: handle) answerQueued
+
+  /// `onOpen:request:` raised: close with 1011, and let the engine log the
+  /// error. Letting the process crash would log its last message too, which
+  /// on a kept-alive connection is the upgrade request with its headers.
+  openFailed: error :: Exception -> WebSocketResult =>
+    ProcessDictionary erase: WebSocketHandle queueKey
+    WebSocketResult
+      stopError: "onOpen:request: raised {error printString} at {error stackTrace printString}"
+      state: self
+      code: 1011
 
   handleIn: frame :: Tuple(Symbol, Binary) -> WebSocketResult =>
     self openQueue

@@ -1,0 +1,60 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// What an upgraded connection keeps of the request's headers, which can
+/// hold cookies and tokens: nothing the handler did not keep itself.
+TestCase subclass: WebSocketHeadersTest
+  field: srv = nil
+
+  setUp =>
+    self.srv := HTTPServer
+      start: 0
+      handler: [:req |
+        req path =:= "/plain"
+          ifTrue: [HTTPResponse new: #{#status => 200, #body => "ok"}]
+          ifFalse: [HTTPResponse upgradeWebSocket: WsProbeHandler]
+      ]
+    self
+
+  tearDown =>
+    LogCapture detach: #wsHeadersLog
+    self.srv stop
+
+  text: term :: Object -> String =>
+    (Binary fromIolist: (Erlang io_lib format: "~p" with: #(term))) asStringUnchecked
+
+  // The adapter as the engine got it, and the one `init` answered: the
+  // engine keeps both.
+  testTheAdapterHasNoRequest =>
+    req := HTTPRequest new: #{
+      #method => "GET",
+      #path => "/ws",
+      #headers => #(#("cookie", "session=KNOWNCOOKIE")),
+      #body => "",
+      #queryParams => #{},
+      #params => #{},
+      #exchange => nil
+    }
+    adapter := HttpWebSocketAdapter handler: WsProbeHandler request: req
+    self deny: ((self text: adapter) includesSubstring: "KNOWN")
+    result := adapter init
+    self deny: ((self text: result) includesSubstring: "KNOWN")
+    kept := Erlang erlang process_info: Pid current with: #dictionary
+    self deny: ((self text: kept) includesSubstring: "KNOWN")
+
+  // The connection has served a request before, so the upgrade request is
+  // the last message its process got, which a crash report prints.
+  testARaiseInOnOpenLogsNoHeader =>
+    log := LogCapture attach: #wsHeadersLog
+    client := WsTestClient connect: self.srv port
+    WsTestClient send: client bytes: "GET /plain HTTP/1.1\r\nhost: localhost\r\n\r\n"
+    answer := ((Erlang gen_tcp) recv: client with: 0 with: 5000) unwrap
+    self assert: (answer asStringUnchecked includesSubstring: "200")
+    WsTestClient handshake: client path: "/crash" extra: "cookie: session=KNOWNCOOKIE\r\n"
+    {op, data} := WsTestClient recvFrame: client
+    self assert: op equals: #close
+    self assert: (WsTestClient closeCode: data) equals: 1011
+    self assert: ((Erlang gen_tcp) recv: client with: 0 with: 5000) isError
+    logged := LogCapture await: "wsProbe open crash" in: log
+    self assert: (logged includesSubstring: "wsProbe open crash")
+    self deny: (logged includesSubstring: "KNOWNCOOKIE")
