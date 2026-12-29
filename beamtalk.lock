@@ -3,19 +3,19 @@
 
 [[package]]
 name = "buccaneer"
-version = "0.1.13"
+version = "0.1.15"
 registry = "https://github.com/jamesc/beamtalk-registry"
 url = "https://github.com/jamesc/beamtalk-buccaneer.git"
-reference = "tag:v0.1.13"
-sha = "9c0d9a106ae7af43b98b38c5b71efa0a459a9726"
+reference = "tag:v0.1.15"
+sha = "2ddb9d8f2800fef0ffccbcbb78883f9669c63133"
 
 [[package]]
 name = "catalina"
-version = "0.2.11"
+version = "0.2.12"
 registry = "https://github.com/jamesc/beamtalk-registry"
 url = "https://github.com/jamesc/beamtalk-catalina.git"
-reference = "tag:v0.2.11"
-sha = "e5cec5c4406973a18d5d3d738513246b80131fc0"
+reference = "tag:v0.2.12"
+sha = "9a208854c7c3615ea415cd713873c00a08f4baeb"
 
 [[package]]
 name = "hpack"

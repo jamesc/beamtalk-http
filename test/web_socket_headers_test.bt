@@ -68,7 +68,7 @@ TestCase subclass: WebSocketHeadersTest
     client := WsTestClient connect: self.srv port
     head := WsTestClient handshake: client path: "/sent" extra: "cookie: session=KNOWNCOOKIE\r\n"
     self assert: (head includesSubstring: "200")
-    logged := LogCapture await: "already_sent" in: log
+    logged := LogCapture await: "child_terminated" in: log
     self assert: (logged includesSubstring: "already_sent")
     self deny: (logged includesSubstring: "KNOWNCOOKIE")
 
@@ -84,4 +84,20 @@ TestCase subclass: WebSocketHeadersTest
     self assert: (head includesSubstring: "400")
     self assert: ((Erlang gen_tcp) recv: client with: 0 with: 5000) isError
     logged := LogCapture await: "sec-websocket-version" in: log
+    self deny: (logged includesSubstring: "KNOWNCOOKIE")
+
+  // The connection's process crashes while it is open: the report prints all
+  // that the adapter and the engine keep (Buccaneer up to 0.1.14 kept the
+  // request).
+  testACrashOfAnOpenConnectionLogsNoHeader =>
+    log := LogCapture attach: #wsHeadersLog
+    client := WsTestClient connect: self.srv port
+    WsTestClient handshake: client path: "/ws" extra: "cookie: session=KNOWNCOOKIE\r\n"
+    WsTestClient sendText: client data: "hello"
+    {op, data} := WsTestClient recvFrame: client
+    self assert: op equals: #text
+    self assert: data asStringUnchecked equals: "5"
+    WsTestClient sendText: client data: "crash"
+    logged := LogCapture await: "child_terminated" in: log
+    self assert: (logged includesSubstring: "wsProbe text crash")
     self deny: (logged includesSubstring: "KNOWNCOOKIE")
